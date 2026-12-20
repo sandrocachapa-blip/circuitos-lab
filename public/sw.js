@@ -1,5 +1,5 @@
 // Circuitos Lab — cache para funcionar sem rede (rede primeiro, cache como alternativa)
-const CACHE = 'circuitos-lab-v2';
+const CACHE = 'circuitos-lab-v3';
 const FILES = ['/', '/index.html', '/css/app.css', '/js/ui.js', '/js/scene.js', '/js/sim.js', '/js/board.js', '/js/parts.js', '/js/circuit.js',
   '/js/lessons.js', '/js/schematic.js', '/js/api.js', '/js/packages.js', '/js/instruments.js', '/js/colorcode.js', '/vendor/three.module.min.js', '/vendor/OrbitControls.js', '/icon-192.png', '/manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });

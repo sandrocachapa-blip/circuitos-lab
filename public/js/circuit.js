@@ -7,7 +7,7 @@ export class Circuit {
 
   occupied() {
     const m = new Map();
-    for (const p of this.parts) for (const h of p.pins) m.set(h, p.id);
+    for (const p of this.parts) if (p.tipo !== 'crocodilo') for (const h of p.pins) m.set(h, p.id);
     return m;
   }
 
@@ -17,10 +17,10 @@ export class Circuit {
     if (!pins || pins.some(h => !hole(h))) return 'A peça não cabe nessa posição.';
     if (new Set(pins).size !== pins.length) return 'Os terminais têm de ficar em furos diferentes.';
     const occ = this.occupied();
-    const ocupado = pins.find(h => occ.has(h));
+    const ocupado = tipo === 'crocodilo' ? null : pins.find(h => occ.has(h));
     if (ocupado) return `O furo ${ocupado.toUpperCase()} já está ocupado.`;
     if (tipo === 'fonte' && this.parts.some(p => p.tipo === 'fonte')) return 'Já existe uma fonte na breadboard.';
-    if (PARTS[tipo].modo === 'dois' && tipo !== 'jumper' && netOf(pins[0]) === netOf(pins[1]))
+    if (PARTS[tipo].modo === 'dois' && tipo !== 'jumper' && tipo !== 'crocodilo' && netOf(pins[0]) === netOf(pins[1]))
       return 'Os dois terminais ficaram na mesma fila ligada — a peça ficaria em curto. Coloque-os em colunas diferentes.';
     return null;
   }
@@ -39,9 +39,9 @@ export class Circuit {
     if (!pins || pins.some(h => !hole(h))) return 'A peça não cabe nessa posição.';
     if (new Set(pins).size !== pins.length) return 'Os terminais têm de ficar em furos diferentes.';
     if (PARTS[part.tipo].modo !== 'dois' && part.tipo !== 'fonte' && pins.some(h => hole(h).rail)) return 'Esta peça não pode ficar nas calhas.';
-    const occ = this.occupied(); const o = pins.find(h => occ.has(h) && occ.get(h) !== id);
+    const occ = this.occupied(); const o = part.tipo === 'crocodilo' ? null : pins.find(h => occ.has(h) && occ.get(h) !== id);
     if (o) return `O furo ${o.toUpperCase()} já está ocupado.`;
-    if (PARTS[part.tipo].modo === 'dois' && part.tipo !== 'jumper' && netOf(pins[0]) === netOf(pins[1])) return 'Os dois terminais ficariam em curto na mesma fila.';
+    if (PARTS[part.tipo].modo === 'dois' && part.tipo !== 'jumper' && part.tipo !== 'crocodilo' && netOf(pins[0]) === netOf(pins[1])) return 'Os dois terminais ficariam em curto na mesma fila.';
     part.pins = [...pins]; return null;
   }
 
@@ -57,7 +57,7 @@ export class Circuit {
     const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(rb, ra); };
     for (const p of this.parts) {
       for (const h of p.pins) if (!parent.has(netOf(h))) parent.set(netOf(h), netOf(h));
-      if (p.tipo === 'jumper') union(netOf(p.pins[0]), netOf(p.pins[1]));
+      if (p.tipo === 'jumper' || p.tipo === 'crocodilo') union(netOf(p.pins[0]), netOf(p.pins[1]));
       if (p.tipo === 'fonte') union(netOf(p.pins[1]), netOf(p.pins[2]));
     }
     return h => find(netOf(h));

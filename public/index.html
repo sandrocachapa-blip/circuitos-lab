@@ -72,23 +72,39 @@
         <button class="btn ghost icon" id="btnReset" title="Reiniciar simulação (descarrega condensadores, repõe LEDs queimados)">↺</button>
       </div>
     </div>
+    <div class="guide" id="guide" hidden></div>
+    <div class="dmm-float" id="dmmFloat" hidden><small id="dmmFMode">V⎓</small><b id="dmmFVal">- - -</b></div>
     <div class="toast" id="toast" hidden></div>
   </section>
 
   <aside class="panel right" id="panelDir">
     <nav class="tabs" id="tabs">
-      <button data-tab="licoes" class="on">Lições</button>
+      <button data-tab="licoes" class="on">Treino</button>
       <button data-tab="peca">Peça</button>
       <button data-tab="instr">Instrumentos</button>
     </nav>
     <div class="tab" id="tab-licoes"></div>
     <div class="tab" id="tab-peca" hidden></div>
     <div class="tab" id="tab-instr" hidden>
-      <div class="meter">
-        <div class="meter-head"><b>Multímetro</b><span class="small muted">Pontas: <span id="meterPts">—</span></span></div>
-        <div class="lcd"><span id="lcdV">-.--</span><small>V DC</small></div>
-        <div class="lcd sub"><span id="lcdPart">Selecione uma peça para ver a sua corrente</span></div>
-        <button class="btn ghost small" id="btnMeterClear">Limpar pontas</button>
+      <div class="dmm" id="dmm">
+        <div class="dmm-top"><b>DT-830</b><span>Multímetro digital</span></div>
+        <div class="dmm-lcd"><small id="dmmMode">V⎓</small><b id="dmmVal">- - -</b><small id="dmmUnit"></small></div>
+        <div class="dmm-dial" id="dmmDial">
+          <button data-mode="off" style="--a:-80deg">OFF</button><button data-mode="v" style="--a:-40deg">V⎓</button>
+          <button data-mode="ohm" style="--a:0deg">Ω</button><button data-mode="cont" style="--a:40deg">🔊</button><button data-mode="a" style="--a:80deg">mA</button>
+          <div class="knob" id="dmmKnob"><i></i></div>
+        </div>
+        <div class="dmm-jacks"><span><i class="jk black"></i>COM</span><span><i class="jk red"></i>VΩmA</span></div>
+        <div class="dmm-note" id="dmmNote">Escolha a ferramenta 🔴 Multímetro e toque em dois furos: vermelho primeiro, depois preto.</div>
+        <div class="row"><span class="small muted">Pontas: <span id="meterPts">—</span></span><button class="btn ghost small" id="btnMeterClear">Limpar pontas</button></div>
+      </div>
+      <div class="scope tt">
+        <div class="meter-head"><b>Tabela de verdade</b><button class="btn ghost small" id="btnTT">Gerar do circuito</button></div>
+        <div id="ttOut" class="small muted">Testa todas as combinações dos botões/interruptores (até 4) e regista os LEDs, buzzers e motores.</div>
+      </div>
+      <div class="scope cc">
+        <div class="meter-head"><b>Código de cores</b><select id="ccN"><option value="5">5 faixas</option><option value="4">4 faixas</option></select></div>
+        <div id="ccOut"></div>
       </div>
       <div class="scope">
         <div class="meter-head"><b>Osciloscópio</b>
@@ -104,7 +120,7 @@
 <nav class="mobilenav" id="mobilenav">
   <button data-sheet="panelPecas">🧩<span>Peças</span></button>
   <button data-sheet="" class="on">🔬<span>Bancada</span></button>
-  <button data-sheet="panelDir" data-tab="licoes">📘<span>Lições</span></button>
+  <button data-sheet="panelDir" data-tab="licoes">🎓<span>Treino</span></button>
   <button data-sheet="panelDir" data-tab="instr">📟<span>Instrumentos</span></button>
 </nav>
 

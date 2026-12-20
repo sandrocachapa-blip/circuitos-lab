@@ -176,6 +176,20 @@ export function buildPart(part) {
       for (const q of [a, b]) { const hs = cyl(0.3, 0.27, 1.3, M.black); hs.position.set(q.x, 0.75, q.z); g.add(hs); const pin = cyl(0.07, 0.07, 0.6, M.metal); pin.position.set(q.x, -0.1, q.z); g.add(pin); }
       break;
     }
+    case 'crocodilo': {
+      g = new THREE.Group(); const { a, b, dist } = twoPin(part); const col = JCORES[p.cor] || p.cor;
+      const h = 3 + Math.min(dist * 0.2, 6), ya = 1.9;
+      const curve = new THREE.CubicBezierCurve3(V(a.x, ya + 1.6, a.z), V(a.x, h + 1, a.z).lerp(V(b.x, h, b.z), 0.15), V(b.x, h + 1, b.z).lerp(V(a.x, h, a.z), 0.15), V(b.x, ya + 1.6, b.z));
+      g.add(mesh(new THREE.TubeGeometry(curve, 60, 0.2, 10), matOf(col)));
+      for (const q of [a, b]) {
+        const sleeve = cyl(0.42, 0.62, 2.0, matOf(col)); sleeve.position.set(q.x, ya + 1.2, q.z); g.add(sleeve);
+        const j1 = box(0.5, 0.18, 1.5, M.metal); j1.position.set(q.x, ya - 0.1, q.z + 0.12); j1.rotation.x = 0.35; g.add(j1);
+        const j2 = box(0.5, 0.18, 1.5, M.metal); j2.position.set(q.x, ya - 0.1, q.z - 0.12); j2.rotation.x = -0.35; g.add(j2);
+        const leg = cyl(0.06, 0.06, 2.2, M.metal); leg.position.set(q.x, 0.8, q.z); g.add(leg);
+      }
+      break;
+    }
+    case 'hc08': case 'hc32': case 'hc04': case 'hc00': case 'hc86': g = dipBody(part, part.tipo.replace('hc', '74HC'), 'TI'); break;
     case 'resistencia': g = axial(part, () => resistorBody(p.r)); break;
     case 'diodo': g = axial(part, diodeBody, 1.7, 0.8); break;
     case 'led': {
@@ -348,6 +362,8 @@ export class Bench {
     // realce de furos (rede)
     this.hl = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshBasicMaterial({ color: 0xf3c35a, transparent: true, opacity: 0.85, depthWrite: false }), 80);
     this.hl.rotation.x = -Math.PI / 2; this.hl.position.y = 0.01; this.hl.count = 0; this.scene.add(this.hl);
+    this.tg = new THREE.InstancedMesh(new THREE.RingGeometry(0.34, 0.6, 24), new THREE.MeshBasicMaterial({ color: 0x49e07a, transparent: true, opacity: 0.9, depthWrite: false }), 24);
+    this.tg.rotation.x = -Math.PI / 2; this.tg.position.y = 0.015; this.tg.count = 0; this.scene.add(this.tg);
     this.cursor = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.55, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false }));
     this.cursor.rotation.x = -Math.PI / 2; this.cursor.position.y = 0.02; this.cursor.visible = false; this.scene.add(this.cursor);
     this.ghost = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(0, 0, 0), V(1, 0, 0)]), new THREE.LineDashedMaterial({ color: 0xf3c35a, dashSize: 0.4, gapSize: 0.25 }));
@@ -482,6 +498,7 @@ export class Bench {
 
   _animate(dt) {
     const t = this.clock.elapsedTime;
+    if (this.tg.count) this.tg.material.opacity = 0.45 + 0.45 * Math.sin(t * 5);
     for (const m of this.meshes.values()) {
       const u = m.group.userData;
       if (u.tipo === 'motor' && u.body?.userData.shaft) u.body.userData.shaft.rotation.x += (u.rpm || 0) / 60 * Math.PI * 2 * dt * 0.05;
@@ -513,6 +530,13 @@ export class Bench {
     for (const id of holeIds.slice(0, 80)) { const h = hole(id); m.makeTranslation(h.x, -h.z, 0); this.hl.setMatrixAt(k++, m); }
     this.hl.count = k; this.hl.instanceMatrix.needsUpdate = true;
     if (cursorHole) { const h = hole(cursorHole); this.cursor.position.set(h.x, 0.02, h.z); this.cursor.visible = true; } else this.cursor.visible = false;
+  }
+
+  /** Furos-alvo do treino guiado (anéis verdes a pulsar). */
+  setTargets(ids = []) {
+    const m = new THREE.Matrix4(); let k = 0;
+    for (const id of ids.slice(0, 24)) { const h = hole(id); if (!h) continue; m.makeTranslation(h.x, -h.z, 0); this.tg.setMatrixAt(k++, m); }
+    this.tg.count = k; this.tg.instanceMatrix.needsUpdate = true;
   }
 
   setGhost(a, b) {

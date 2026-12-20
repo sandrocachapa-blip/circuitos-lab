@@ -35,6 +35,34 @@ export function sequencia(circuit, passos, ms = 30) {
   return out;
 }
 
+/** Tabela de verdade: testa todas as combinações dos botões/interruptores e lê os LEDs (e buzzers). */
+export function tabelaVerdade(circuit, entradas) {
+  const ins = (entradas || circuit.parts.filter(p => p.tipo === 'botao' || p.tipo === 'interruptor')).slice(0, 4);
+  const outs = circuit.parts.filter(p => ['led', 'buzzer_a', 'buzzer_p', 'motor'].includes(p.tipo)).slice(0, 6);
+  const linhas = [];
+  for (let m = 0; m < 2 ** ins.length; m++) {
+    const bits = ins.map((_, k) => (m >> (ins.length - 1 - k)) & 1);
+    const override = Object.fromEntries(ins.map((p, k) => [p.id, { fechado: !!bits[k] }]));
+    const r = analisar(circuit, { tEnd: 0.03, dt: 1e-3, override }).final;
+    linhas.push({ entradas: bits, saidas: outs.map(o => { const e = r.parts[o.id]?.estado; return e === 'aceso' || e === 'a tocar' || (e || '').startsWith('a rodar') ? 1 : 0; }) });
+  }
+  return { entradas: ins, saidas: outs, linhas };
+}
+
+function portaLogica(c, tipoCI, fn, nEntradas) {
+  const e = base(c); if (e) return e;
+  const ic = c.parts.find(p => p.tipo === tipoCI); if (!ic) return falta(`Falta o circuito integrado ${tipoCI.replace('hc', '74HC')}.`);
+  const net = c.resolver();
+  const btnDe = pin => c.parts.find(p => (p.tipo === 'botao' || p.tipo === 'interruptor') && p.pins.some(h => net(h) === net(ic.pins[pin - 1])));
+  const ins = [btnDe(1), nEntradas > 1 ? btnDe(2) : null].filter(Boolean);
+  if (ins.length < nEntradas) return falta(nEntradas > 1 ? 'Ligue um botão à entrada 1A (pino 1) e outro à entrada 1B (pino 2).' : 'Ligue um botão à entrada 1A (pino 1).');
+  if (!c.parts.some(p => p.tipo === 'led')) return falta('Falta o LED na saída.');
+  const t = tabelaVerdade(c, ins);
+  const erradas = t.linhas.filter(l => (l.saidas[0] === 1) !== fn(l.entradas));
+  if (erradas.length) return falta(`A tabela de verdade não bate certo em ${erradas.length} combinação(ões) (ex.: entradas ${erradas[0].entradas.join(',')} → LED ${erradas[0].saidas[0]}). Tem as resistências de pull-down e a saída certa?`);
+  return { ok: true, msg: `Tabela de verdade correta! ${t.linhas.map(l => `${l.entradas.join('')}→${l.saidas[0]}`).join('  ')}` };
+}
+
 const tem = (c, tipo, n = 1) => c.parts.filter(p => p.tipo === tipo).length >= n;
 const temFonte = c => c.parts.some(p => (p.tipo === 'fonte' && p.params.ligado) || p.tipo === 'pilha9v' || p.tipo === 'pilhasAA');
 const falta = (msg) => ({ ok: false, msg });
@@ -260,6 +288,23 @@ export const LESSONS = [
       return { ok: true, msg: 'Clic! O relé ativou e o motor está a rodar.' };
     } },
 
+  { id: 'l16-and', titulo: '16. Porta E (AND) — 74HC08', nivel: 'Intermédio',
+    objetivo: 'O LED só acende quando os DOIS botões estão premidos.',
+    passos: ['Coloque o 74HC08 com o pino 1 na linha e. Pino 14 ao +, pino 7 ao −.', 'Botão A do + para o pino 1; botão B do + para o pino 2.',
+      'Resistência de 10K de cada entrada (pinos 1 e 2) ao − (pull-down).', 'Saída (pino 3) → resistência 1K → LED → −.', 'Simule e prima os botões. Veja a tabela de verdade em Instrumentos.'],
+    teoria: 'Tabela AND: 0·0=0, 0·1=0, 1·0=0, 1·1=1. É como dois interruptores em série. Num PLC: duas condições ao mesmo tempo (ex.: porta fechada E botão de arranque).',
+    verificar: c => portaLogica(c, 'hc08', ([a, b]) => !!(a && b), 2) },
+  { id: 'l17-or', titulo: '17. Porta OU (OR) — 74HC32', nivel: 'Intermédio',
+    objetivo: 'O LED acende quando QUALQUER um dos botões está premido.',
+    passos: ['Mesmo circuito da lição 16, mas com o 74HC32.', 'Pino 14 ao +, 7 ao −; botões nos pinos 1 e 2 com pull-down de 10K; saída no pino 3.', 'Simule e preencha a tabela de verdade.'],
+    teoria: 'Tabela OR: 0+0=0, 0+1=1, 1+0=1, 1+1=1. É como dois interruptores em paralelo. Ex.: alarme que dispara com o sensor 1 OU o sensor 2.',
+    verificar: c => portaLogica(c, 'hc32', ([a, b]) => !!(a || b), 2) },
+  { id: 'l18-not', titulo: '18. Porta NÃO (NOT) — 74HC04', nivel: 'Intermédio',
+    objetivo: 'O LED está aceso com o botão solto e apaga quando o botão é premido.',
+    passos: ['Coloque o 74HC04 com o pino 1 na linha e. Pino 14 ao +, 7 ao −.', 'Botão do + para o pino 1 (entrada) com pull-down de 10K ao −.', 'Saída (pino 2) → resistência 1K → LED → −.'],
+    teoria: 'O inversor troca 0 por 1 e 1 por 0 (Ā). Ex.: uma luz de presença que acende quando NÃO há luz do dia.',
+    verificar: c => portaLogica(c, 'hc04', ([a]) => !a, 1) },
+
   { id: 'l15-555', titulo: '15. Pisca-pisca com o NE555 (extra)', nivel: 'Avançado',
     objetivo: 'Montar o 555 em modo astável para fazer um LED piscar.',
     passos: ['Coloque o NE555 com o pino 1 na linha e (a cavalo do canal central).',
@@ -311,7 +356,15 @@ export const SOLUCOES = {
   'l14-rele': [['rele', 'a40'], ['jumper', ['b40', 'tp39']], ['diodo', ['c41', 'c40']], ['npn', 'h40'], ['jumper', ['j40', 'bn39'], { cor: 'preto' }],
     ['jumper', ['b41', 'g42'], { cor: 'amarelo' }], ['resistencia', ['i41', 'i46']], ['botao', ['j46', 'bp45']],
     ['jumper', ['b42', 'tp43']], ['motor', ['b43', 'b50']], ['jumper', ['c50', 'tn51'], { cor: 'preto' }]],
+  'l16-and': [['hc08', 'e30'], ['jumper', ['j30', 'bp31']], ['jumper', ['a36', 'tn37'], { cor: 'preto' }],
+    ['botao', ['c30', 'c26']], ['jumper', ['a26', 'tp25']], ['resistencia', ['b30', 'tn31'], { r: 10000 }],
+    ['botao', ['d31', 'd22']], ['jumper', ['a22', 'tp21']], ['resistencia', ['b31', 'tn33'], { r: 10000 }],
+    ['resistencia', ['a32', 'a40']], ['led', ['b40', 'b42'], { cor: 'verde' }], ['jumper', ['c42', 'tn43'], { cor: 'preto' }]],
+  'l18-not': [['hc04', 'e30'], ['jumper', ['j30', 'bp31']], ['jumper', ['a36', 'tn37'], { cor: 'preto' }],
+    ['botao', ['c30', 'c26']], ['jumper', ['a26', 'tp25']], ['resistencia', ['b30', 'tn31'], { r: 10000 }],
+    ['resistencia', ['a31', 'a40']], ['led', ['b40', 'b42'], { cor: 'vermelho' }], ['jumper', ['c42', 'tn43'], { cor: 'preto' }]],
   'l15-555': [['ne555', 'e20'], ['jumper', ['j20', 'bp21']], ['jumper', ['a23', 'tp23']], ['jumper', ['a20', 'tn21'], { cor: 'preto' }],
     ['resistencia', ['h21', 'bp27'], { r: 1000 }], ['resistencia', ['i21', 'i22'], { r: 10000 }], ['jumper', ['j22', 'b21'], { cor: 'amarelo' }],
     ['eletrolitico', ['c21', 'tn22'], { c: 100e-6 }], ['resistencia', ['b22', 'b30']], ['led', ['a30', 'a32']], ['jumper', ['b32', 'tn33'], { cor: 'preto' }]],
 };
+SOLUCOES['l17-or'] = SOLUCOES['l16-and'].map(([t, p, q]) => [t === 'hc08' ? 'hc32' : t, p, t === 'led' ? { cor: 'amarelo' } : q]);

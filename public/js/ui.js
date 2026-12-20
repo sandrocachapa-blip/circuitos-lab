@@ -4,9 +4,12 @@ import { Circuit } from './circuit.js';
 import { PARTS, PIN_NOMES, R_VALORES, C_VALORES, CC_VALORES, JUMPER_CORES, fmtR, fmtC, autoPins, ldrR, ntcR, resistorBands } from './parts.js';
 import { netOf, holesInNet, describeNet, hole, holeAt } from './board.js';
 import { Simulator, LED_CORES } from './sim.js';
-import { LESSONS, SOLUCOES } from './lessons.js';
+import { LESSONS, SOLUCOES, tabelaVerdade } from './lessons.js';
+import { medirResistencia, fmtOhm } from './instruments.js';
+import { CORES, valorDasFaixas, faixasDoValor, fmtValor, resistorSVG } from './colorcode.js';
 import { Schematic, pinoutSVG } from './schematic.js';
 import { api, store } from './api.js';
+import { PACOTES, passosDaLicao, verificarPasso, material, pacoteDaLicao } from './packages.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -17,7 +20,7 @@ const COR_HEX = { vermelho: '#d8322a', preto: '#333', azul: '#2a62d8', amarelo: 
 const st = {
   circuit: new Circuit(), tool: 'select', placing: null, selected: null,
   sim: null, running: false, curtoAvisado: false,
-  meter: { a: null, b: null }, scope: { ch: [], data: [], win: 5 },
+  meter: { a: null, b: null, mode: 'v' }, ver: 0, scope: { ch: [], data: [], win: 5 },
   lesson: null, aluno: null, done: new Set(), view: '3d', circuito: { id: null, nome: '' },
 };
 
@@ -44,7 +47,8 @@ function icon(tipo) {
     case 'rgb': return svg('<path d="M13,22 V10 a7,7 0 0 1 14,0 V22 Z" fill="url(#rgbg)"/><defs><linearGradient id="rgbg"><stop offset="0" stop-color="#f33"/><stop offset=".5" stop-color="#3f3"/><stop offset="1" stop-color="#36f"/></linearGradient></defs>');
     case 'diodo': return svg(`${leg}<rect x="12" y="10" width="16" height="8" rx="2" fill="#141414"/><rect x="24" y="10" width="2.5" height="8" fill="#ccc"/>`);
     case 'npn': return svg('<path d="M12,22 V8 a8,8 0 0 1 16,0 V22 Z" fill="#18181a"/><text x="20" y="17" font-size="6" fill="#aaa" text-anchor="middle">2222</text>');
-    case 'opto': case 'hc595': case 'ne555': case 'cd4017': { const n = { opto: 3, hc595: 8, ne555: 4, cd4017: 8 }[tipo]; return svg(`<rect x="4" y="8" width="32" height="12" rx="1.5" fill="${tipo === 'opto' ? '#ece6d6' : '#1b1b1e'}"/>${[...Array(n)].map((_, k) => `<rect x="${6 + k * (28 / n)}" y="4" width="2" height="4" fill="#bbb"/><rect x="${6 + k * (28 / n)}" y="20" width="2" height="4" fill="#bbb"/>`).join('')}`); }
+    case 'crocodilo': return svg('<path d="M6,20 C10,0 30,0 34,20" stroke="#d8322a" stroke-width="3" fill="none"/><path d="M2,22 l6,-4 l2,6 Z M32,18 l6,4 l-6,4 Z" fill="#c9ccd2"/>');
+    case 'opto': case 'hc595': case 'ne555': case 'cd4017': case 'hc08': case 'hc32': case 'hc04': case 'hc00': case 'hc86': { const n = { opto: 3, hc595: 8, ne555: 4, cd4017: 8 }[tipo] || 7; return svg(`<rect x="4" y="8" width="32" height="12" rx="1.5" fill="${tipo === 'opto' ? '#ece6d6' : '#1b1b1e'}"/>${[...Array(n)].map((_, k) => `<rect x="${6 + k * (28 / n)}" y="4" width="2" height="4" fill="#bbb"/><rect x="${6 + k * (28 / n)}" y="20" width="2" height="4" fill="#bbb"/>`).join('')}`); }
     case 'botao': return svg('<rect x="10" y="8" width="20" height="16" fill="#18181a"/><circle cx="20" cy="16" r="5" fill="#3c3c40" stroke="#777"/>');
     case 'buzzer_a': case 'buzzer_p': return svg(`<circle cx="20" cy="14" r="10" fill="#18181a"/><circle cx="20" cy="14" r="2" fill="#000" stroke="#444"/>${tipo === 'buzzer_a' ? '<text x="27" y="9" font-size="7" fill="#fff">+</text>' : ''}`);
     case 'pilha9v': return svg('<rect x="8" y="6" width="24" height="18" rx="2" fill="#d9ad55"/><rect x="13" y="2" width="5" height="4" fill="#bbb"/><rect x="22" y="2" width="5" height="4" fill="#bbb"/><text x="20" y="19" font-size="8" font-weight="700" text-anchor="middle">9V</text>');
@@ -86,7 +90,7 @@ function renderOptions() {
   if (pl.tipo === 'led') html += sel('cor', Object.keys(LED_CORES).filter(c => !c.startsWith('rgb')), c => c);
   if (pl.tipo === 'eletrolitico') html += sel('c', C_VALORES, fmtC);
   if (pl.tipo === 'ceramico') html += sel('c', CC_VALORES, fmtC);
-  if (pl.tipo === 'jumper') html += sel('cor', JUMPER_CORES, c => c);
+  if (pl.tipo === 'jumper' || pl.tipo === 'crocodilo') html += sel('cor', JUMPER_CORES, c => c);
   html += `<button class="btn ghost small" id="optCancel">Cancelar (Esc)</button>`;
   bar.innerHTML = html; bar.hidden = false;
   bar.querySelectorAll('[data-opt]').forEach(s => s.addEventListener('change', () => {
@@ -113,7 +117,8 @@ function setTool(t) {
   st.tool = t; if (t !== 'place') { st.placing = null; renderPalette(); renderOptions(); }
   document.querySelectorAll('#tools button').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   bench.controls.enabled = true; hint();
-  if (t === 'meter' || t === 'scope') showTab('instr');
+  if (t === 'scope') showTab('instr');
+  refreshInstruments?.();
 }
 document.querySelectorAll('#tools button').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
 
@@ -184,18 +189,18 @@ function onHover({ hole: h, partId }) {
 function onClick({ hole: h, partId }) {
   const pl = st.placing;
   if (pl) {
-    if (!h) return;
     const def = PARTS[pl.tipo];
+    if (!h && def.modo !== 'fonte') return;
     if (def.modo === 'dois' && !pl.first) { pl.first = h; hint(); return; }
     const pins = def.modo === 'dois' ? [pl.first, h] : autoPins(pl.tipo, h);
     const r = st.circuit.add({ tipo: pl.tipo, pins, params: { ...pl.params } });
     if (!r.ok) { toast(r.erro, 'erro'); if (def.modo === 'dois') pl.first = null; hint(); return; }
     pl.first = null; bench.setGhost(); changed(); select(r.part.id, false);
-    if (pl.tipo === 'fonte') cancelPlacing(); else hint();
+    if (pl.tipo === 'fonte' || st.guide) cancelPlacing(); else hint();
     return;
   }
   if (st.tool === 'delete') { if (partId) { st.circuit.remove(partId); if (st.selected === partId) select(null); changed(); } return; }
-  if (st.tool === 'meter') { if (!h) return; if (!st.meter.a || st.meter.b) st.meter = { a: h, b: null }; else st.meter.b = h; updateMarkers(); refreshInstruments(); return; }
+  if (st.tool === 'meter') { if (!h) return; if (!st.meter.a || st.meter.b) { st.meter.a = h; st.meter.b = null; } else st.meter.b = h; lastBeep = false; updateMarkers(); refreshInstruments(); guideCheck(); return; }
   if (st.tool === 'scope') { if (!h) return; st.scope.ch = [...st.scope.ch, h].slice(-2); st.scope.data = []; updateMarkers(); return; }
   // selecionar
   const p = partId && st.circuit.get(partId);
@@ -220,10 +225,11 @@ function updateMarkers() {
 
 // ------------------------------------------------------------------ alterações e simulação
 function changed() {
+  st.ver++;
   bench.sync(st.circuit.parts); sch.render(st.lastResult, st.selected);
   if (st.running) rebuildSim();
   else applyIdle();
-  renderProps(); save();
+  renderProps(); save(); refreshInstruments(); guideCheck();
 }
 function applyIdle() { bench.applyState(null, st.circuit.parts); }
 function save() { store.set('cl_atual', { ...st.circuit.serialize(), circuito: st.circuito }); }
@@ -233,12 +239,12 @@ function rebuildSim() {
   const old = st.sim; st.sim = new Simulator(st.circuit.toNetlist());
   if (old) { st.sim.t = old.t; for (const el of st.sim.elements) { const o = old.elements.find(e => e.id === el.id && e.type === el.type); if (o) KEEP.forEach(k => { if (k in o) el[k] = o[k]; }); } }
 }
-function refreshLive() { if (st.running) rebuildSim(); bench.applyState(st.lastResult, st.circuit.parts); sch.render(st.lastResult, st.selected); renderPropsLive(); }
+function refreshLive() { st.ver++; if (st.running) rebuildSim(); bench.applyState(st.lastResult, st.circuit.parts); sch.render(st.lastResult, st.selected); renderPropsLive(); }
 
 function startSim() {
   if (!st.circuit.parts.some(p => ['fonte', 'pilha9v', 'pilhasAA'].includes(p.tipo))) toast('Atenção: não há alimentação (fonte HW-131 ou pilha). Nada vai funcionar.', 'erro');
   st.running = true; st.curtoAvisado = false; st.scope.data = []; rebuildSim();
-  $('#btnSim').textContent = '⏸ Parar'; $('#btnSim').classList.add('running'); hint(); audio.resume();
+  $('#btnSim').textContent = '⏸ Parar'; $('#btnSim').classList.add('running'); hint(); audio.resume(); guideCheck();
 }
 function stopSim() {
   st.running = false; $('#btnSim').textContent = '▶ Simular'; $('#btnSim').classList.remove('running');
@@ -294,7 +300,7 @@ function partReadings(p, r) {
     case 'pot': { const a = g(`${p.id}.a`), b = g(`${p.id}.b`); return [{ k: 'V ponta1–cursor', v: fmtV(a?.v) }, { k: 'I ponta1–cursor', v: fmtI(a?.i) }, { k: 'V cursor–ponta2', v: fmtV(b?.v) }, { k: 'I cursor–ponta2', v: fmtI(b?.i) }]; }
     case 'rgb': return ['r', 'g', 'b'].map(c => ({ k: { r: 'Vermelho', g: 'Verde', b: 'Azul' }[c], v: `${fmtI(g(`${p.id}.${c}`)?.i)} · ${g(`${p.id}.${c}`)?.estado}` }));
     case 'display7': return [{ k: 'Segmentos acesos', v: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'dp'].filter(s => g(`${p.id}.${s}`)?.estado === 'aceso').join(' ') || 'nenhum' }];
-    case 'jumper': return [{ k: 'Ligação', v: 'ideal (0Ω)' }];
+    case 'jumper': case 'crocodilo': return [{ k: 'Ligação', v: 'ideal (0Ω)' }];
     default: {
       const x = g(p.id); if (!x) return null; const out = [];
       if ('v' in x) out.push({ k: 'Tensão', v: fmtV(x.v) });
@@ -315,11 +321,11 @@ function renderProps() {
   const def = PARTS[p.tipo], nomes = PIN_NOMES[p.tipo];
   const sel = (key, vals, fmt, label) => `<label>${label}<select data-param="${key}">${vals.map(v => `<option value="${v}"${p.params[key] == v ? ' selected' : ''}>${fmt(v)}</option>`).join('')}</select></label>`;
   let ctl = '';
-  if (p.tipo === 'resistencia') ctl += sel('r', R_VALORES, fmtR, 'Valor');
+  if (p.tipo === 'resistencia') { const fx = faixasDoValor(p.params.r, 5); ctl += sel('r', R_VALORES, fmtR, 'Valor') + `<div style="text-align:center">${resistorSVG(fx, 230)}</div><div class="netinfo">Cores: ${fx.join(' – ')}</div>`; }
   if (p.tipo === 'led') ctl += sel('cor', Object.keys(LED_CORES).filter(c => !c.startsWith('rgb')), c => c, 'Cor');
   if (p.tipo === 'eletrolitico') ctl += sel('c', C_VALORES, fmtC, 'Capacidade');
   if (p.tipo === 'ceramico') ctl += sel('c', CC_VALORES, fmtC, 'Capacidade');
-  if (p.tipo === 'jumper') ctl += sel('cor', JUMPER_CORES, c => c, 'Cor do fio');
+  if (p.tipo === 'jumper' || p.tipo === 'crocodilo') ctl += sel('cor', JUMPER_CORES, c => c, 'Cor do fio');
   if (p.tipo === 'fonte') ctl += sel('vTop', [5, 3.3], v => `${v}V`, 'Calhas superiores') + sel('vBot', [5, 3.3], v => `${v}V`, 'Calhas inferiores') + `<label>Ligada<input type="checkbox" data-param="ligado"${p.params.ligado ? ' checked' : ''}></label>`;
   if (p.tipo === 'pot') ctl += `<label>Posição <input type="range" min="0" max="100" value="${Math.round(p.params.pos * 100)}" data-param="pos" data-scale="0.01"><span>${Math.round(p.params.pos * 100)}%</span></label>`;
   if (p.tipo === 'ldr') ctl += `<label>Luz ambiente <input type="range" min="0" max="100" value="${p.params.luz}" data-param="luz"><span>${p.params.luz}%</span></label><div class="netinfo">Resistência atual: ${fmtR(Math.round(ldrR(p.params.luz)))}</div>`;
@@ -349,16 +355,75 @@ function renderPropsLive() {
 }
 
 // ------------------------------------------------------------------ instrumentos
-function refreshInstruments() {
-  const { a, b } = st.meter;
-  let txt = '-.--';
-  if (st.running && a) { const va = voltageAt(a), vb = b ? voltageAt(b) : 0; txt = Number.isFinite(va) && Number.isFinite(vb) ? (va - vb).toFixed(2) : 'OPEN'; }
-  $('#lcdV').textContent = txt;
-  const p = st.selected && st.circuit.get(st.selected);
-  const r = p && st.lastResult && partReadings(p, st.lastResult);
-  $('#lcdPart').textContent = p ? (r ? `${PARTS[p.tipo].nome}: ${r.slice(0, 2).map(x => x.v).join(' · ')}` : `${PARTS[p.tipo].nome}: simule para medir`) : 'Selecione uma peça para ver a sua corrente';
+const MODE_TXT = { off: 'OFF', v: 'V⎓', ohm: 'Ω', cont: '🔊', a: 'mA' };
+let ohmCache = { key: '', r: NaN }, lastBeep = false;
+function meterReading() {
+  const { a, b, mode } = st.meter;
+  if (mode === 'off') return { val: '', unit: '', note: 'Multímetro desligado. Rode o seletor.' };
+  if (mode === 'a') {
+    const p = st.selected && st.circuit.get(st.selected);
+    if (!p) return { val: '- - -', unit: 'mA', note: 'Para medir corrente o multímetro fica EM SÉRIE com a peça. Aqui: selecione a peça por onde passa a corrente.' };
+    if (!st.running) return { val: '0.00', unit: 'mA', note: 'Circuito parado — carregue em ▶ Simular.' };
+    const rd = partReadings(p, st.lastResult); const x = st.lastResult.parts[p.id] || st.lastResult.parts[`${p.id}.a`] || st.lastResult.parts[`${p.id}.sup`];
+    const i = (x?.i ?? 0) * 1000; return { val: Math.abs(i) >= 1000 ? 'OL' : i.toFixed(Math.abs(i) < 10 ? 2 : 1), unit: 'mA', note: `${PARTS[p.tipo].nome}: ${rd?.find(r => r.k === 'Estado')?.v || ''}` };
+  }
+  if (!a || !b) return { val: '- - -', unit: mode === 'v' ? 'V' : 'Ω', note: a ? 'Agora toque no furo para a ponta PRETA (COM).' : 'Ferramenta 🔴 Multímetro: toque no furo da ponta VERMELHA e depois da PRETA.' };
+  if (mode === 'v') {
+    if (!st.running) return { val: '0.00', unit: 'V', note: 'Sem alimentação: carregue em ▶ Simular para medir tensão.' };
+    const va = voltageAt(a), vb = voltageAt(b);
+    if (!Number.isFinite(va) || !Number.isFinite(vb)) return { val: '0.00', unit: 'V', note: 'Uma das pontas está num ponto sem ligação.' };
+    const v = va - vb; return Math.abs(v) < 1 ? { val: (v * 1000).toFixed(0), unit: 'mV', note: '' } : { val: v.toFixed(2), unit: 'V', note: v < 0 ? 'Valor negativo: as pontas estão trocadas.' : '' };
+  }
+  if (st.running) return { val: 'Err', unit: 'Ω', note: '⚠ Nunca meça resistência com o circuito ligado! Pare a simulação.' };
+  const key = `${st.ver}|${a}|${b}`; if (ohmCache.key !== key) ohmCache = { key, r: medirResistencia(st.circuit, a, b) };
+  const r = ohmCache.r;
+  if (mode === 'cont') { const c = r < 50; if (c && !lastBeep) beep(); lastBeep = c; return { val: c ? r.toFixed(1) : 'OL', unit: 'Ω', note: c ? '🔊 Continuidade: os dois pontos estão ligados.' : 'Sem continuidade.' }; }
+  const f = fmtOhm(r); return { val: f.split(' ')[0], unit: f.split(' ')[1] || '', note: r === Infinity ? 'OL = circuito aberto (resistência muito alta).' : '' };
 }
-$('#btnMeterClear').onclick = () => { st.meter = { a: null, b: null }; updateMarkers(); refreshInstruments(); };
+function beep() { try { audio.resume(); const c = audio.ctx, o = c.createOscillator(), g = c.createGain(); o.frequency.value = 2700; g.gain.value = 0.05; o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + 0.25); } catch { /* sem som */ } }
+function refreshInstruments() {
+  const r = meterReading(), m = st.meter.mode;
+  $('#dmmMode').textContent = MODE_TXT[m]; $('#dmmVal').textContent = r.val || ''; $('#dmmUnit').textContent = r.unit; $('#dmmNote').textContent = r.note;
+  $('#dmmFMode').textContent = `Multímetro · ${MODE_TXT[m]}`;  $('#dmmFVal').textContent = r.val ? `${r.val} ${r.unit}` : 'OFF';
+  $('#dmmFloat').hidden = !(st.tool === 'meter' || (st.meter.a && m !== 'off'));
+  document.querySelectorAll('#dmmDial button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  $('#dmmKnob').style.transform = `rotate(${({ off: -80, v: -40, ohm: 0, cont: 40, a: 80 })[m]}deg)`;
+}
+document.querySelectorAll('#dmmDial button').forEach(b => b.onclick = () => { st.meter.mode = b.dataset.mode; lastBeep = false; refreshInstruments(); guideCheck(); });
+$('#dmmFloat').onclick = () => { showTab('instr'); if (innerWidth < 1024) { closeSheets(); $('#panelDir').classList.add('open'); } };
+
+// ------------------------------------------------------------------ tabela de verdade
+$('#btnTT').onclick = async () => {
+  const out = $('#ttOut'); const ins = st.circuit.parts.filter(p => p.tipo === 'botao' || p.tipo === 'interruptor');
+  if (!ins.length) { out.innerHTML = 'Coloque pelo menos um botão ou interruptor (entradas) e um LED (saída).'; return; }
+  out.innerHTML = 'A testar todas as combinações…'; await new Promise(r => setTimeout(r, 30));
+  const t = tabelaVerdade(st.circuit), ref = p => `${({ botao: 'S', interruptor: 'SW', led: 'D', buzzer_a: 'BZ', buzzer_p: 'BZ', motor: 'M' })[p.tipo]}${p.id.split('-').pop()}`;
+  if (!t.saidas.length) { out.innerHTML = 'Não há saídas (LED, buzzer ou motor) no circuito.'; return; }
+  out.innerHTML = `<table><tr>${t.entradas.map(p => `<th>${ref(p)}</th>`).join('')}${t.saidas.map(p => `<th class="out">${ref(p)}${p.tipo === 'led' ? ` <span style="color:${COR_HEX[p.params.cor] || '#ddd'}">●</span>` : ''}</th>`).join('')}</tr>
+    ${t.linhas.map(l => `<tr>${l.entradas.map(b => `<td>${b}</td>`).join('')}${l.saidas.map(b => `<td class="${b ? 'on' : ''}">${b}</td>`).join('')}</tr>`).join('')}</table>
+    <p class="small muted">1 = botão premido / saída ligada · 0 = solto / desligada. Os nomes (S, D…) são os mesmos do esquema elétrico.</p>`;
+};
+
+// ------------------------------------------------------------------ código de cores
+let cc = { n: 5, faixas: faixasDoValor(1000, 5) };
+function renderCC() {
+  const n = cc.n, k = n === 5 ? 3 : 2;
+  const opts = (i, f) => { const lista = i < k ? CORES.filter(c => c.d !== undefined) : i === k ? CORES.filter(c => c.m !== undefined) : CORES.filter(c => c.t);
+    return `<select data-b="${i}" style="border-left:6px solid ${CORES.find(c => c.nome === f).hex}">${lista.map(c => `<option${c.nome === f ? ' selected' : ''}>${c.nome}</option>`).join('')}</select>`; };
+  const { r, tol } = valorDasFaixas(cc.faixas);
+  $('#ccOut').innerHTML = `<div style="text-align:center">${resistorSVG(cc.faixas)}</div><div class="val">${fmtValor(r)} <small>${tol}</small></div>
+    <div class="bands" style="grid-template-columns:repeat(${n},1fr)">${cc.faixas.map((f, i) => opts(i, f)).join('')}</div>
+    <label class="small muted" style="display:flex;gap:8px;align-items:center;justify-content:center">Do valor para as cores:
+      <select id="ccVal"><option value="">escolher…</option>${R_VALORES.map(v => `<option value="${v}">${fmtR(v)}</option>`).join('')}</select></label>
+    <details><summary>Tabela de cores</summary><table><tr><th>Cor</th><th>Algarismo</th><th>Multiplicador</th><th>Tolerância</th></tr>
+      ${CORES.map(c => `<tr><td><span class="sw" style="background:${c.hex}"></span>${c.nome}</td><td>${c.d ?? '—'}</td><td>${c.m !== undefined ? `×${fmtValor(c.m).replace(' Ω', '').replace(' kΩ', 'k').replace(' MΩ', 'M')}` : '—'}</td><td>${c.t || '—'}</td></tr>`).join('')}</table>
+      <p class="small muted">Leia a partir da faixa mais próxima de uma ponta; a de tolerância (castanho/dourado) costuma estar mais afastada.</p></details>`;
+  $('#ccOut').querySelectorAll('[data-b]').forEach(el => el.onchange = () => { cc.faixas[+el.dataset.b] = el.value; renderCC(); });
+  $('#ccVal').onchange = e => { if (e.target.value) { cc.faixas = faixasDoValor(+e.target.value, cc.n); renderCC(); } };
+}
+$('#ccN').onchange = e => { cc.n = +e.target.value; cc.faixas = faixasDoValor(valorDasFaixas(cc.faixas).r, cc.n); renderCC(); };
+renderCC();
+$('#btnMeterClear').onclick = () => { st.meter.a = st.meter.b = null; updateMarkers(); refreshInstruments(); };
 $('#btnScopeClear').onclick = () => { st.scope.ch = []; st.scope.data = []; updateMarkers(); drawScope(); };
 $('#scopeWin').onchange = e => { st.scope.win = +e.target.value; };
 
@@ -381,30 +446,180 @@ function drawScope() {
 
 // ------------------------------------------------------------------ lições
 function renderLessons() {
-  const box = $('#tab-licoes'); const L = st.lesson && LESSONS.find(l => l.id === st.lesson);
-  if (!L) {
-    box.innerHTML = `<p class="small muted">${st.done.size} de ${LESSONS.length} lições concluídas</p>` + LESSONS.map(l => `<div class="lesson-item${st.done.has(l.id) ? ' done' : ''}" data-l="${l.id}">
-      <div class="check">${st.done.has(l.id) ? '✓' : ''}</div><div>${esc(l.titulo)}<small>${esc(l.nivel)}</small></div></div>`).join('');
-    box.querySelectorAll('[data-l]').forEach(el => el.onclick = () => { st.lesson = el.dataset.l; renderLessons(); });
+  const box = $('#tab-licoes');
+  const L = st.lesson && LESSONS.find(l => l.id === st.lesson);
+  const P = st.pacote && PACOTES.find(p => p.id === st.pacote);
+  const pct = p => Math.round(100 * (p.licoes.filter(id => st.done.has(id)).length + (st.done.has(`q-${p.id}`) ? 1 : 0)) / (p.licoes.length + 1));
+  if (L) {
+    const pk = pacoteDaLicao(L.id);
+    box.innerHTML = `<div class="lesson-detail"><button class="back" id="lBack">← ${esc(pk?.titulo || 'Voltar')}</button>
+      <h3>${esc(L.titulo)} ${st.done.has(L.id) ? '✅' : ''}</h3><p class="obj">🎯 ${esc(L.objetivo)}</p>
+      <button class="btn gold" id="lGuide" style="width:100%">▶ Treino passo a passo</button>
+      <div class="group-title">Material</div><ul class="mat">${material(L.id).map(m => `<li>${esc(m)}</li>`).join('')}</ul>
+      <div class="group-title">Montagem livre</div><ol>${L.passos.map(p => `<li>${esc(p)}</li>`).join('')}</ol><div class="teoria">💡 ${esc(L.teoria)}</div>
+      <div class="row"><button class="btn ghost" id="lCheck">✔ Verificar montagem</button><button class="btn ghost" id="lSol">Ver solução</button></div>
+      <div id="lRes"></div></div>`;
+    $('#lBack').onclick = () => { st.lesson = null; renderLessons(); };
+    $('#lGuide').onclick = () => startGuide(L.id);
+    $('#lCheck').onclick = () => checkLesson(L, $('#lRes'));
+    $('#lSol').onclick = () => confirmModal('Ver solução', 'A breadboard vai ser limpa e a solução de exemplo será montada. Continuar?', () => loadSolution(L.id));
     return;
   }
-  box.innerHTML = `<div class="lesson-detail"><button class="back" id="lBack">← Todas as lições</button>
-    <h3>${esc(L.titulo)} ${st.done.has(L.id) ? '✅' : ''}</h3><p class="obj">🎯 ${esc(L.objetivo)}</p>
-    <ol>${L.passos.map(p => `<li>${esc(p)}</li>`).join('')}</ol><div class="teoria">💡 ${esc(L.teoria)}</div>
-    <div class="row"><button class="btn gold" id="lCheck">✔ Verificar montagem</button><button class="btn ghost" id="lSol">Ver solução</button></div>
-    <div id="lRes"></div></div>`;
-  $('#lBack').onclick = () => { st.lesson = null; renderLessons(); };
-  $('#lCheck').onclick = async () => {
-    $('#lRes').innerHTML = '<div class="result">A testar o circuito…</div>';
-    await new Promise(r => setTimeout(r, 30));
-    let res; try { res = L.verificar(st.circuit); } catch (e) { res = { ok: false, msg: `Não foi possível simular: ${e.message}` }; }
-    $('#lRes').innerHTML = `<div class="result ${res.ok ? 'ok' : 'no'}">${res.ok ? '🎉 ' : '🔍 '}${esc(res.msg)}</div>`;
-    if (res.ok && !st.done.has(L.id)) { st.done.add(L.id); await api.concluir(st.aluno, L.id); toast(`Lição concluída! (${st.done.size}/${LESSONS.length})`, 'ok'); setTimeout(renderLessons, 1500); }
+  if (P) {
+    box.innerHTML = `<button class="back" id="lBack">← Todos os módulos</button>
+      <h3 style="margin:4px 0 2px">${esc(P.titulo)}</h3><div class="small muted">${esc(P.subtitulo)} · ${esc(P.nivel)} · ⏱ ${esc(P.duracao)}</div>
+      <div class="group-title">Objetivos</div><ul class="objs">${P.objetivos.map(o => `<li>${esc(o)}</li>`).join('')}</ul>
+      <div class="group-title">Lições</div>
+      ${P.licoes.map(id => { const l = LESSONS.find(x => x.id === id); return `<div class="lesson-item${st.done.has(id) ? ' done' : ''}" data-l="${id}"><div class="check">${st.done.has(id) ? '✓' : ''}</div><div>${esc(l.titulo)}<small>${esc(l.nivel)}</small></div></div>`; }).join('')}
+      <div class="lesson-item${st.done.has(`q-${P.id}`) ? ' done' : ''}" id="lQuiz"><div class="check">${st.done.has(`q-${P.id}`) ? '✓' : '?'}</div><div>Questionário final<small>${P.quiz.length} perguntas · aprovação com 75%</small></div></div>
+      <div class="row"><button class="btn ghost" id="lPrint">🖨 Guia para imprimir / PDF</button></div>`;
+    $('#lBack').onclick = () => { st.pacote = null; renderLessons(); };
+    box.querySelectorAll('[data-l]').forEach(el => el.onclick = () => { st.lesson = el.dataset.l; renderLessons(); });
+    $('#lQuiz').onclick = () => quiz(P);
+    $('#lPrint').onclick = () => printGuide(P);
+    return;
+  }
+  const total = PACOTES.reduce((s, p) => s + p.licoes.length + 1, 0), feito = PACOTES.reduce((s, p) => s + p.licoes.filter(id => st.done.has(id)).length + (st.done.has(`q-${p.id}`) ? 1 : 0), 0);
+  box.innerHTML = `<p class="small muted" style="margin-top:0">Curso de eletrónica e automação · ${feito} de ${total} etapas concluídas</p>` +
+    PACOTES.map(p => `<div class="pkg" data-p="${p.id}"><h4>${esc(p.titulo)}</h4><small>${esc(p.subtitulo)}</small>
+      <div class="meta"><span>${esc(p.nivel)}</span><span>⏱ ${esc(p.duracao)}</span><span>${p.licoes.length} lições + questionário</span></div>
+      <div class="bar"><i style="width:${pct(p)}%"></i></div></div>`).join('');
+  box.querySelectorAll('[data-p]').forEach(el => el.onclick = () => { st.pacote = el.dataset.p; renderLessons(); });
+}
+
+async function checkLesson(L, out) {
+  out.innerHTML = '<div class="result">A testar o circuito…</div>';
+  await new Promise(r => setTimeout(r, 30));
+  let res; try { res = L.verificar(st.circuit); } catch (e) { res = { ok: false, msg: `Não foi possível simular: ${e.message}` }; }
+  out.innerHTML = `<div class="result ${res.ok ? 'ok' : 'no'}">${res.ok ? '🎉 ' : '🔍 '}${esc(res.msg)}</div>`;
+  if (res.ok) await marcar(L.id);
+  return res;
+}
+async function marcar(id) {
+  if (st.done.has(id)) return; st.done.add(id); await api.concluir(st.aluno, id);
+  toast('Etapa concluída! O progresso foi guardado.', 'ok'); setTimeout(renderLessons, 1200);
+}
+
+// ------------------------------------------------------------------ treino guiado
+function startGuide(id) {
+  const go = () => {
+    stopSimIfRunning(); st.circuit.clear(); st.circuito = { id: null, nome: '' }; select(null);
+    st.guide = { id, passos: passosDaLicao(id), k: 0, usados: new Set(), msg: '' };
+    changed(); closeSheets(); if (st.view !== '3d') setView('3d'); renderGuide();
   };
-  $('#lSol').onclick = () => confirmModal('Ver solução', 'A breadboard vai ser limpa e a solução de exemplo será montada. Continuar?', () => loadSolution(L.id));
+  if (st.circuit.parts.length) confirmModal('Treino passo a passo', 'A breadboard vai ser limpa para começar o treino. Continuar?', go); else go();
+}
+function stopGuide() { st.guide = null; $('#guide').hidden = true; bench.setTargets([]); cancelPlacing(); }
+
+function guideCheck() {
+  const g = st.guide; if (!g || g.flash) return;
+  const s = g.passos[g.k]; if (!s) return;
+  let ok = false;
+  if (s.acao === 'peca') { const r = verificarPasso(s, st.circuit, g.usados); ok = r.ok; if (ok) g.usados.add(r.id); g.msg = r.msg || ''; }
+  if (s.acao === 'simular') ok = st.running;
+  if (s.acao === 'medir') {
+    const net = st.circuit.resolver(), m = st.meter;
+    ok = m.mode === s.modo && m.a && m.b && net(m.a) === net(s.a) && net(m.b) === net(s.b) && (s.modo === 'v' ? st.running : !st.running);
+    if (ok) { const r = meterReading(); g.leitura = `O multímetro lê ${r.val} ${r.unit}.`; }
+    else if (m.a && m.b && m.mode === s.modo && s.modo !== 'v' && st.running) g.msg = 'Pare a simulação para medir resistência.';
+  }
+  if (ok) { g.msg = ''; g.flash = true; renderGuide(); setTimeout(() => { if (st.guide === g) { g.flash = false; g.k++; renderGuide(); guideCheck(); } }, 650); }
+  else renderGuide();
+}
+
+function renderGuide() {
+  const g = st.guide, el = $('#guide'); if (!g) { el.hidden = true; return; }
+  const L = LESSONS.find(l => l.id === g.id), n = g.passos.length, s = g.passos[g.k];
+  if (!s) { // concluído
+    const pk = pacoteDaLicao(g.id), next = pk.licoes[pk.licoes.indexOf(g.id) + 1];
+    el.className = 'guide done'; el.hidden = false; bench.setTargets([]);
+    el.innerHTML = `<div class="g-top"><span>${esc(L.titulo)}</span><span>✅</span></div><div class="g-bar"><i style="width:100%"></i></div>
+      <div class="g-txt">🎉 Lição concluída!</div><div class="g-tip">${esc(g.res || '')}</div>
+      <div class="row">${next ? '<button class="btn gold small" id="gNext">Próxima lição ▶</button>' : '<button class="btn gold small" id="gQuiz">Fazer o questionário</button>'}<button class="btn ghost small" id="gExit">Fechar</button></div>`;
+    if ($('#gNext')) $('#gNext').onclick = () => startGuide(next);
+    if ($('#gQuiz')) $('#gQuiz').onclick = () => { stopGuide(); quiz(pk); };
+    $('#gExit').onclick = stopGuide; return;
+  }
+  el.className = `guide${g.flash ? ' done' : ''}`; el.hidden = false;
+  bench.setTargets(g.flash ? [] : s.acao === 'peca' ? s.pins : s.acao === 'medir' ? [s.a, s.b] : []);
+  el.innerHTML = `<div class="g-top"><span>🎓 ${esc(L.titulo)}</span><span>Passo ${g.k + 1} de ${n}</span></div>
+    <div class="g-bar"><i style="width:${Math.round(100 * g.k / n)}%"></i></div>
+    <div class="g-txt">${g.flash ? `✓ Muito bem! ${esc(s.acao === 'medir' ? g.leitura || '' : '')}` : esc(s.texto)}</div>${g.flash ? '' : `<div class="g-tip">💡 ${esc(s.dica)}</div>`}
+    ${g.msg ? `<div class="g-msg">⚠ ${esc(g.msg)}</div>` : ''}
+    <div class="row">${s.acao === 'peca' ? '<button class="btn gold small" id="gPlace">🧩 Pegar na peça</button>' : ''}
+      ${s.acao === 'simular' ? '<button class="btn gold small" id="gSim">▶ Simular</button>' : ''}
+      ${s.acao === 'medir' ? '<button class="btn gold small" id="gMeter">🔴 Usar multímetro</button>' : ''}
+      ${s.acao === 'verificar' ? '<button class="btn gold small" id="gCheck">✔ Verificar</button>' : ''}
+      <button class="btn ghost small" id="gPrev" title="Passo anterior">◀</button><button class="btn ghost small" id="gSkip" title="Fazer este passo por mim">Mostrar ▶</button>
+      <button class="btn ghost small" id="gExit" title="Sair do treino">✕</button></div>`;
+  if ($('#gPlace')) $('#gPlace').onclick = () => { startPlacing(s.tipo); Object.assign(st.placing.params, s.params); renderOptions(); hint(`Siga o anel verde: ${s.texto}`); };
+  if ($('#gMeter')) $('#gMeter').onclick = () => { st.meter.mode = s.modo; setTool('meter'); st.meter.a = st.meter.b = null; updateMarkers(); refreshInstruments(); bench.setTargets([s.a, s.b]); hint('Toque primeiro no anel da ponta vermelha e depois no da preta.'); };
+  if ($('#gSim')) $('#gSim').onclick = () => { if (!st.running) startSim(); guideCheck(); };
+  if ($('#gCheck')) $('#gCheck').onclick = async () => {
+    const res = await checkLesson(L, { set innerHTML(v) { /* resultado mostrado no cartão */ } });
+    if (res.ok) { g.res = res.msg; g.k++; renderGuide(); } else { g.msg = res.msg; renderGuide(); }
+  };
+  $('#gPrev').onclick = () => { if (g.k > 0) { g.k--; g.msg = ''; renderGuide(); } };
+  $('#gSkip').onclick = () => { // demonstra o passo
+    if (s.acao === 'peca') { if (!verificarPasso(s, st.circuit, g.usados).ok) { const r = st.circuit.add({ tipo: s.tipo, pins: s.pins, params: s.params }); if (!r.ok) { g.msg = r.erro; renderGuide(); return; } changed(); } guideCheck(); }
+    else if (s.acao === 'simular') { if (!st.running) startSim(); guideCheck(); }
+    else if (s.acao === 'medir') { if (s.modo === 'v' && !st.running) startSim(); if (s.modo !== 'v' && st.running) stopSim(); st.meter = { ...st.meter, mode: s.modo, a: s.a, b: s.b }; updateMarkers(); refreshInstruments(); guideCheck(); }
+    else $('#gCheck').click();
+  };
+  $('#gExit').onclick = stopGuide;
+}
+
+// ------------------------------------------------------------------ questionário
+function quiz(P) {
+  const ans = P.quiz.map(() => null);
+  const draw = (corrigido) => {
+    const certas = P.quiz.filter((q, k) => ans[k] === q.c).length, nota = Math.round(100 * certas / P.quiz.length);
+    modal(`<h2>${esc(P.titulo)}</h2><p>Questionário final — responda a todas as perguntas.</p>
+      ${P.quiz.map((q, k) => `<div class="quiz-q"><b>${k + 1}. ${esc(q.q)}</b>${q.o.map((o, j) => `<label class="${corrigido ? (j === q.c ? 'right' : ans[k] === j ? 'wrong' : '') : ''}"><input type="radio" name="q${k}" value="${j}"${ans[k] === j ? ' checked' : ''}${corrigido ? ' disabled' : ''}> ${esc(o)}</label>`).join('')}
+        ${corrigido ? `<div class="exp">${ans[k] === q.c ? '✅' : '❌'} ${esc(q.e)}</div>` : ''}</div>`).join('')}
+      ${corrigido ? `<div class="result ${nota >= 75 ? 'ok' : 'no'}">${nota >= 75 ? '🎉 Aprovado' : '📚 Ainda não'} — ${certas} de ${P.quiz.length} certas (${nota}%).${nota >= 75 ? '' : ' Reveja as explicações e tente outra vez.'}</div>` : ''}
+      <div class="row">${corrigido ? `${nota < 75 ? '<button class="btn gold" id="qAgain">Tentar outra vez</button>' : ''}<button class="btn ghost" id="qClose">Fechar</button>` : '<button class="btn gold" id="qSend">Corrigir</button><button class="btn ghost" id="qClose">Cancelar</button>'}</div>`,
+    card => {
+      card.classList.add('wide');
+      card.querySelectorAll('input[type=radio]').forEach(r => r.onchange = () => { ans[+r.name.slice(1)] = +r.value; });
+      $('#qClose').onclick = () => { card.classList.remove('wide'); closeModal(); };
+      if ($('#qAgain')) $('#qAgain').onclick = () => { ans.fill(null); draw(false); };
+      if ($('#qSend')) $('#qSend').onclick = async () => {
+        if (ans.some(a => a === null)) { toast('Responda a todas as perguntas.', 'erro'); return; }
+        draw(true); if (nota >= 75 || P.quiz.filter((q, k) => ans[k] === q.c).length / P.quiz.length >= 0.75) await marcar(`q-${P.id}`);
+      };
+    });
+  };
+  draw(false);
+}
+
+// ------------------------------------------------------------------ guia para imprimir
+function printGuide(P) {
+  const w = window.open('', '_blank'); if (!w) { toast('Permita janelas pop-up para imprimir o guia.', 'erro'); return; }
+  const lic = P.licoes.map(id => LESSONS.find(l => l.id === id));
+  const html = `<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><title>${esc(P.titulo)} — Circuitos Lab</title>
+  <style>body{font-family:Arial,sans-serif;color:#1a1a1a;max-width:800px;margin:24px auto;padding:0 18px;line-height:1.45}h1{margin:0;font-size:26px}h2{border-bottom:3px solid #d9ad55;padding-bottom:4px;margin-top:34px;page-break-before:always}h2.first{page-break-before:auto}
+  .sub{color:#666}.box{border:1px solid #ddd;border-radius:8px;padding:10px 14px;margin:10px 0;background:#fafafa}.teo{border-left:4px solid #2a9bd8;background:#f1f8fc}
+  table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top;font-size:14px}th{background:#f3eee2}td.n{width:34px;text-align:center}td.c{width:44px}
+  .chk{display:inline-block;width:16px;height:16px;border:1.5px solid #333;border-radius:3px}.q{margin:12px 0}.q ol{margin:4px 0}.top{display:flex;justify-content:space-between;align-items:center}.logo{color:#b88a2e;font-weight:700}
+  @media print{button{display:none}}</style></head><body>
+  <div class="top"><div><div class="logo">⚡ Circuitos Lab · Curso de Eletrónica e Automação</div><h1>${esc(P.titulo)}</h1><div class="sub">${esc(P.subtitulo)} · Nível ${esc(P.nivel)} · Duração ${esc(P.duracao)}</div></div><button onclick="print()">🖨 Imprimir / PDF</button></div>
+  <div class="box">Aluno: ____________________________________ &nbsp; Turma: __________ &nbsp; Data: ___/___/______</div>
+  <h3>Objetivos</h3><ul>${P.objetivos.map(o => `<li>${esc(o)}</li>`).join('')}</ul>
+  ${lic.map((l, i) => `<h2 class="${i ? '' : 'first'}">${esc(l.titulo)}</h2><p><b>Objetivo:</b> ${esc(l.objetivo)}</p>
+    <h3>Material</h3><ul>${material(l.id).map(m => `<li>${esc(m)}</li>`).join('')}</ul>
+    <h3>Montagem passo a passo</h3><table><tr><th>#</th><th>Passo</th><th>Dica</th><th>✓</th></tr>
+    ${passosDaLicao(l.id).map((s, k) => `<tr><td class="n">${k + 1}</td><td>${esc(s.texto)}</td><td>${esc(s.dica)}</td><td class="c"><span class="chk"></span></td></tr>`).join('')}</table>
+    <div class="box teo"><b>💡 Teoria:</b> ${esc(l.teoria)}</div>
+    <div class="box"><b>Registo do aluno:</b> o que observou? Que valores mediu com o multímetro?<br><br>______________________________________________________________________________<br><br>______________________________________________________________________________</div>`).join('')}
+  <h2>Questionário</h2>${P.quiz.map((q, k) => `<div class="q"><b>${k + 1}. ${esc(q.q)}</b><ol type="a">${q.o.map(o => `<li>${esc(o)}</li>`).join('')}</ol></div>`).join('')}
+  <h2>Soluções do questionário (formador)</h2><ol>${P.quiz.map(q => `<li><b>${esc(q.o[q.c])}</b> — ${esc(q.e)}</li>`).join('')}</ol>
+  </body></html>`;
+  w.document.open(); w.document.write(html); w.document.close();
 }
 
 function loadSolution(id) {
+  if (st.guide) stopGuide();
   stopSimIfRunning(); st.circuit.clear(); st.circuit.add({ tipo: 'fonte', pins: autoPins('fonte') });
   for (const [tipo, pins, params] of SOLUCOES[id]) st.circuit.add({ tipo, pins: typeof pins === 'string' ? autoPins(tipo, pins) : pins, params });
   select(null); changed(); sch.fit(); toast('Solução montada. Carregue em ▶ Simular.');
@@ -459,7 +674,7 @@ window.addEventListener('keydown', ev => {
 // ------------------------------------------------------------------ toast e modais
 let toastT;
 function toast(msg, kind = '') { const t = $('#toast'); t.textContent = msg; t.className = `toast ${kind}`; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, kind === 'erro' ? 5000 : 3200); }
-function modal(html, onMount) { $('#modalCard').innerHTML = html; $('#modal').hidden = false; onMount?.($('#modalCard')); }
+function modal(html, onMount) { $('#modalCard').className = 'modal-card'; $('#modalCard').innerHTML = html; $('#modal').hidden = false; onMount?.($('#modalCard')); }
 function closeModal() { $('#modal').hidden = true; }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && st.aluno) closeModal(); });
 function confirmModal(title, text, ok) {
@@ -518,7 +733,7 @@ function loadCircuit(data, meta) {
 
 // ------------------------------------------------------------------ arranque
 (async function init() {
-  renderPalette(); renderOptions(); renderProps(); renderLessons(); updateMarkers(); drawScope();
+  renderPalette(); renderOptions(); renderProps(); renderLessons(); updateMarkers(); drawScope(); refreshInstruments();
   const saved = store.get('cl_atual', null);
   if (saved?.parts?.length) loadCircuit(saved, saved.circuito); else { bench.sync([]); sch.render(); }
   st.aluno = store.get('cl_aluno', null);

@@ -53,7 +53,7 @@ function symbol(part) {
     case 'rele': { const b = block(6, ['Bob+', 'Bob−', 'COM', 'NF', 'NA', ''], 'RELÉ', 70); b.pins = [b.pins[0], b.pins[1], b.pins[2], b.pins[4], b.pins[3]]; return { ...b, label: 'Relé 5V' }; }
     default: {
       const def = PARTS[part.tipo]; if (def?.modo !== 'dip') return { pins: part.pins.map((_, k) => ({ x: k * 20, y: 0 })), svg: '', label: part.tipo };
-      const lab = { ne555: 'NE555', hc595: '74HC595', cd4017: 'CD4017', opto: '4N35', display7: '7 SEG' }[part.tipo];
+      const lab = { ne555: 'NE555', hc595: '74HC595', cd4017: 'CD4017', opto: '4N35', display7: '7 SEG', hc08: '74HC08 AND', hc32: '74HC32 OR', hc04: '74HC04 NOT', hc00: '74HC00 NAND', hc86: '74HC86 XOR' }[part.tipo];
       return { ...block(def.pinos, PIN_NOMES[part.tipo], lab, def.pinos >= 16 ? 90 : 80), label: '' };
     }
   }
@@ -129,7 +129,7 @@ export class Schematic {
     }
     const pinsByNet = new Map(); let body = '';
     for (const p of c.parts) {
-      if (p.tipo === 'jumper') continue;
+      if (p.tipo === 'jumper' || p.tipo === 'crocodilo') continue;
       const sym = symbol(p), lay = c.layout[p.id], r = result?.parts?.[p.id];
       const pos = sym.pins.map(q => { const t = rotate(q, lay.r); return { x: lay.x + t.x, y: lay.y + t.y, dx: t.x, dy: t.y }; });
       p.pins.forEach((h, k) => { if (!pos[k] || sym.power) return; const n = net(h); if (!pinsByNet.has(n)) pinsByNet.set(n, []); pinsByNet.get(n).push(pos[k]); });
@@ -185,7 +185,7 @@ const tip = q => { const L = Math.hypot(q.dx, q.dy) || 1; return { x: q.x + q.dx
 function powerFlag(q, txt) { return `<g class="pwr"><line x1="${q.x}" y1="${q.y}" x2="${q.x}" y2="${q.y - 14}"/><line x1="${q.x - 10}" y1="${q.y - 14}" x2="${q.x + 10}" y2="${q.y - 14}"/><text x="${q.x}" y="${q.y - 20}" text-anchor="middle">${esc(txt)}</text></g>`; }
 function groundFlag(q) { return `<g class="gnd"><line x1="${q.x}" y1="${q.y}" x2="${q.x}" y2="${q.y + 12}"/><line x1="${q.x - 12}" y1="${q.y + 12}" x2="${q.x + 12}" y2="${q.y + 12}"/><line x1="${q.x - 7}" y1="${q.y + 17}" x2="${q.x + 7}" y2="${q.y + 17}"/><line x1="${q.x - 2}" y1="${q.y + 22}" x2="${q.x + 2}" y2="${q.y + 22}"/></g>`; }
 function netVoltage(result, n) { return result?.nodeV?.[n]; }
-const REF = { resistencia: 'R', ldr: 'LDR', ntc: 'TH', pot: 'RV', led: 'D', diodo: 'D', eletrolitico: 'C', ceramico: 'C', botao: 'S', interruptor: 'SW', buzzer_a: 'BZ', buzzer_p: 'BZ', motor: 'M', pilha9v: 'BT', pilhasAA: 'BT', fonte: 'PS', npn: 'Q', rgb: 'D', rele: 'K', ne555: 'U', hc595: 'U', cd4017: 'U', opto: 'U', display7: 'DS' };
+const REF = { resistencia: 'R', ldr: 'LDR', ntc: 'TH', pot: 'RV', led: 'D', diodo: 'D', eletrolitico: 'C', ceramico: 'C', botao: 'S', interruptor: 'SW', buzzer_a: 'BZ', buzzer_p: 'BZ', motor: 'M', pilha9v: 'BT', pilhasAA: 'BT', fonte: 'PS', npn: 'Q', rgb: 'D', rele: 'K', ne555: 'U', hc595: 'U', cd4017: 'U', hc08: 'U', hc32: 'U', hc04: 'U', hc00: 'U', hc86: 'U', opto: 'U', display7: 'DS' };
 function refOf(p) { return `${REF[p.tipo] || 'X'}${p.id.split('-').pop()}`; }
 
 export const SCH_CSS = `
@@ -219,7 +219,7 @@ export function pinoutSVG(tipo) {
   const half = def.pinos / 2, rowH = 34, W = 560, bw = 120, bh = half * rowH + 20, x0 = W / 2 - bw / 2, y0 = 20;
   let s = `<svg viewBox="0 0 ${W} ${bh + 40}" xmlns="${NS}" class="pinout"><rect x="${x0}" y="${y0}" width="${bw}" height="${bh}" rx="4" fill="#fff" stroke="#111" stroke-width="3"/>`;
   s += `<path d="M${W / 2 - 16},${y0} a16,16 0 0 0 32,0" fill="#fff" stroke="#111" stroke-width="2.5"/>`;
-  s += `<text x="${W / 2}" y="${y0 + bh / 2 + 8}" text-anchor="middle" font-size="22" font-weight="800" font-family="Arial">${esc({ ne555: '555', hc595: '74HC595', cd4017: '4017', opto: '4N35', display7: '7-SEG' }[tipo] || '')}</text>`;
+  s += `<text x="${W / 2}" y="${y0 + bh / 2 + 8}" text-anchor="middle" font-size="22" font-weight="800" font-family="Arial">${esc({ ne555: '555', hc595: '74HC595', cd4017: '4017', opto: '4N35', display7: '7-SEG', hc08: '74HC08', hc32: '74HC32', hc04: '74HC04', hc00: '74HC00', hc86: '74HC86' }[tipo] || '')}</text>`;
   for (let k = 0; k < def.pinos; k++) {
     const left = k < half, row = left ? k : def.pinos - 1 - k, y = y0 + 22 + row * rowH;
     const xp = left ? x0 : x0 + bw, dir = left ? -1 : 1;

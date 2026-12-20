@@ -98,6 +98,22 @@ function prepare(el, idx) {
         } };
     }
 
+    case 'LOGIC': { // CI de portas lógicas 74HC (14 pinos). params: { fn, gates: [[[entradas], saída], ...] } (pinos 1..14)
+      const P = k => n[k - 1], VCC = P(14), GND = P(7);
+      const F = { AND: a => a.every(Boolean), OR: a => a.some(Boolean), NAND: a => !a.every(Boolean), NOR: a => !a.some(Boolean), XOR: a => a.filter(Boolean).length % 2 === 1, NOT: a => !a[0] }[p.fn];
+      return { ...base, out: p.gates.map(() => false),
+        vcc(S) { return S.v(VCC) - S.v(GND); },
+        stamp(S) {
+          S.g(VCC, GND, 1 / 200000); const on = this.vcc(S) > 2;
+          p.gates.forEach(([, o], k) => { if (!on) S.g(P(o), GND, 1e-10); else S.g(P(o), this.out[k] ? VCC : GND, 1 / 50); });
+        },
+        accept(S) {
+          const vcc = this.vcc(S); if (vcc <= 2) return;
+          this.out = p.gates.map(([ins]) => F(ins.map(i => S.v(P(i)) - S.v(GND) > vcc / 2)));
+        },
+        report(S) { return { estado: this.vcc(S) > 2 ? `saídas: ${this.out.map(b => (b ? 1 : 0)).join(' ')}` : 'sem alimentação', i: 0, v: this.vcc(S) }; } };
+    }
+
     case 'MOTOR': { // motor DC pequeno: resistência do enrolamento ~12Ω
       const r = 12;
       return { ...base,

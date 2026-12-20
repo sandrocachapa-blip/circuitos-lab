@@ -3,7 +3,7 @@ import { hole, netOf } from './board.js';
 import { PARTS, toElements } from './parts.js';
 
 export class Circuit {
-  constructor() { this.parts = []; this.seq = 1; }
+  constructor() { this.parts = []; this.seq = 1; this.layout = {}; }
 
   occupied() {
     const m = new Map();
@@ -36,7 +36,7 @@ export class Circuit {
   remove(id) { this.parts = this.parts.filter(p => p.id !== id); }
   get(id) { return this.parts.find(p => p.id === id); }
   partAt(holeId) { return this.parts.find(p => p.pins.includes(holeId)); }
-  clear() { this.parts = []; }
+  clear() { this.parts = []; this.layout = {}; }
 
   /** Resolve redes: ligações internas da breadboard + jumpers + massa comum da fonte. */
   resolver() {
@@ -65,11 +65,12 @@ export class Circuit {
     return { ground, elements };
   }
 
-  serialize() { return { versao: 1, parts: this.parts.map(p => ({ id: p.id, tipo: p.tipo, pins: p.pins, params: { ...p.params, queimado: undefined } })) }; }
+  serialize() { return { versao: 1, layout: this.layout, parts: this.parts.map(p => ({ id: p.id, tipo: p.tipo, pins: p.pins, params: { ...p.params, queimado: undefined } })) }; }
 
   static load(data) {
     const c = new Circuit();
     for (const p of data?.parts || []) c.add(p);
+    c.layout = { ...(data?.layout || {}) };
     const nums = c.parts.map(p => +p.id.split('-').pop()).filter(Number.isFinite);
     c.seq = (nums.length ? Math.max(...nums) : 0) + 1;
     return c;

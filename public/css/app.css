@@ -108,9 +108,16 @@ button, select, input { font: inherit; color: inherit; }
 .list-item small { color: var(--muted); }
 
 .mobilenav { display: none; }
+#schematic { position: absolute; inset: 0; width: 100%; height: 100%; background: #0f1114; touch-action: none; user-select: none; }
+.viewtoggle { position: absolute; top: 12px; left: 12px; z-index: 2; }
+.schbar { position: absolute; top: 12px; right: 12px; z-index: 2; }
+.schbar button { font-family: var(--mono); font-size: 12.5px; }
+.pinout { width: 100%; background: #fff; border-radius: 10px; margin-top: 10px; }
+.netinfo { font-size: 12px; color: var(--muted); }
+@media (min-width: 1024px) and (min-height: 521px) { .status { top: 60px; } .optionsbar { top: 104px; } }
 
-@media (max-width: 1100px) { .layout { grid-template-columns: 220px 1fr 300px; } }
-@media (max-width: 860px) {
+@media (max-width: 1280px) { .layout { grid-template-columns: 220px 1fr 310px; } }
+@media (max-width: 1023px), (max-height: 520px) {
   .layout { grid-template-columns: 1fr; height: calc(100% - 58px - 62px); }
   .top-actions .btn span { display: none; }
   .brand small { display: none; }
@@ -121,6 +128,8 @@ button, select, input { font: inherit; color: inherit; }
   .mobilenav button { flex: 1; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 18px; color: var(--muted); }
   .mobilenav button span { font-size: 11px; } .mobilenav button.on { color: var(--gold2); }
   .seg button span { display: none; }
-  .status { font-size: 12px; top: 8px; }
+  .status { font-size: 12px; top: 56px; }
+  .optionsbar { top: 96px; }
+  .viewtoggle { top: 8px; left: 8px; } .schbar { top: 8px; right: 8px; } .viewtoggle button span { display: inline; font-size: 12px; }
   .toolbar { bottom: 8px; left: 8px; right: 8px; }
 }

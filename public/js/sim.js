@@ -114,6 +114,89 @@ function prepare(el, idx) {
         report(S) { return { estado: this.vcc(S) > 2 ? `saídas: ${this.out.map(b => (b ? 1 : 0)).join(' ')}` : 'sem alimentação', i: 0, v: this.vcc(S) }; } };
     }
 
+    case 'DFF': { // 74HC74: 2 flip-flops D. ffs: [{d, clk, pre, clr, q, nq}] (pinos 1..14)
+      const P = k => n[k - 1], VCC = P(14), GND = P(7);
+      return { ...base, q: p.ffs.map(() => false), prev: p.ffs.map(() => false),
+        vcc(S) { return S.v(VCC) - S.v(GND); },
+        stamp(S) { S.g(VCC, GND, 1 / 200000); const on = this.vcc(S) > 2;
+          p.ffs.forEach((f, k) => { for (const [pin, hi] of [[f.q, this.q[k]], [f.nq, !this.q[k]]]) { if (!on) S.g(P(pin), GND, 1e-10); else S.g(P(pin), hi ? VCC : GND, 1 / 50); } }); },
+        accept(S) { const vcc = this.vcc(S); if (vcc <= 2) return; const hi = pin => S.v(P(pin)) - S.v(GND) > vcc / 2;
+          p.ffs.forEach((f, k) => { const clk = hi(f.clk);
+            if (!hi(f.pre)) this.q[k] = true; else if (!hi(f.clr)) this.q[k] = false; else if (clk && !this.prev[k]) this.q[k] = hi(f.d);
+            this.prev[k] = clk; }); },
+        report(S) { return { estado: this.vcc(S) > 2 ? `Q1=${+this.q[0]} Q2=${+this.q[1]}` : 'sem alimentação', i: 0, v: this.vcc(S) }; } };
+    }
+
+    case 'BCD7': { // CD4511: descodificador BCD → 7 segmentos (pinos 1..16)
+      const P = k => n[k - 1], VDD = P(16), VSS = P(8);
+      const SEG = { a: 13, b: 12, c: 11, d: 10, e: 9, f: 15, g: 14 };
+      const DIG = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'cdefg', 'abc', 'abcdefg', 'abcfg'];
+      return { ...base, val: 0, on: '',
+        vdd(S) { return S.v(VDD) - S.v(VSS); },
+        stamp(S) { S.g(VDD, VSS, 1 / 200000); const ok = this.vdd(S) > 2;
+          for (const [sg, pin] of Object.entries(SEG)) { if (!ok) S.g(P(pin), VSS, 1e-10); else if (this.on.includes(sg)) S.g(P(pin), VDD, 1 / 60); else S.g(P(pin), VSS, 1 / 200); } },
+        accept(S) { const vdd = this.vdd(S); if (vdd <= 2) { this.on = ''; return; } const hi = pin => S.v(P(pin)) - S.v(VSS) > vdd / 2;
+          if (!hi(3)) { this.on = 'abcdefg'; return; } if (!hi(4)) { this.on = ''; return; }
+          if (!hi(5)) this.val = (hi(7) ? 1 : 0) + (hi(1) ? 2 : 0) + (hi(2) ? 4 : 0) + (hi(6) ? 8 : 0);
+          this.on = DIG[this.val] || ''; },
+        report(S) { return { estado: this.vdd(S) > 2 ? `entrada BCD = ${this.val}` : 'sem alimentação', valor: this.val, i: 0, v: this.vdd(S) }; } };
+    }
+
+    case 'ULN': { // ULN2003: 7 Darlington. entradas 1–7, saídas 16–10, 8 GND, 9 COM (díodos)
+      const P = k => n[k - 1], GND = P(8), COM = P(9), nVt = 1.8 * VT, Is = 2.5e-9;
+      return { ...base, on: Array(7).fill(false),
+        stamp(S) {
+          for (let k = 0; k < 7; k++) {
+            const inp = P(1 + k), out = P(16 - k);
+            S.g(inp, GND, 1 / 2700);
+            S.g(out, GND, this.on[k] ? 1 / 1.5 : 1e-10);
+            const v = S.v(out) - S.v(COM), id = Is * (expLim(v / nVt) - 1), gd = Is / nVt * dexpLim(v / nVt);
+            S.g(out, COM, gd); S.i(out, COM, id - gd * v);
+          }
+        },
+        accept(S) { for (let k = 0; k < 7; k++) this.on[k] = S.v(P(1 + k)) - S.v(GND) > 1.8; },
+        report() { return { estado: `saídas ativas: ${this.on.map((b, k) => (b ? k + 1 : '')).filter(Boolean).join(', ') || 'nenhuma'}`, i: 0 }; } };
+    }
+
+    case 'OPAMP': { // LM358: amps [[out, in-, in+], ...], pinos 1..8 (4 GND, 8 VCC)
+      const P = k => n[k - 1], VCC = P(8), GND = P(4), A = 3000, r = 20;
+      return { ...base,
+        alvo(S, [o, m, pl]) {
+          const vg = S.v(GND), span = Math.max(0, S.v(VCC) - vg - 1.5), vd = S.v(P(pl)) - S.v(P(m));
+          const th = Math.tanh(A * vd / Math.max(span, 0.1)); const t = vg + 0.02 + span * (0.5 + 0.5 * th);
+          const dt = Math.max(span * 0.5 * (1 - th * th) * A / Math.max(span, 0.1), 1); // derivada mínima: ajuda o Newton a sair da saturação
+          return { t, dt };
+        },
+        stamp(S) {
+          S.g(VCC, GND, 1 / 10000);
+          for (const amp of p.amps) {
+            const [o, m, pl] = amp.map(P), { t, dt } = this.alvo(S, amp), g = 1 / r;
+            const i = g * (S.v(o) - t);
+            S.f(o, i); S.j(o, o, g); S.j(o, pl, -g * dt); S.j(o, m, g * dt);
+            S.f(GND, -i); S.j(GND, o, -g); S.j(GND, pl, g * dt); S.j(GND, m, -g * dt);
+            S.g(pl, GND, 1e-9); S.g(m, GND, 1e-9);
+          }
+        },
+        report(S) { return { estado: p.amps.map((a, k) => `saída ${k + 1}: ${(S.v(P(a[0])) - S.v(GND)).toFixed(2)}V`).join(' · '), i: 0, v: S.v(P(p.amps[0][0])) - S.v(GND) }; } };
+    }
+
+    case 'REG': { // 7805: [entrada, massa, saída]
+      const [IN, G, OUT] = n, r = 0.3;
+      return { ...base,
+        alvo(S) { return Math.max(0, Math.min(p.v || 5, S.v(IN) - S.v(G) - 2)); },
+        stamp(S) {
+          const vin = S.v(IN) - S.v(G); S.g(IN, G, 1 / 50000);
+          const t = this.alvo(S), sat = vin - 2 < (p.v || 5), g = 1 / r;
+          const i = g * (S.v(OUT) - S.v(G) - t);           // corrente que entra na saída
+          S.f(OUT, i); S.j(OUT, OUT, g); S.j(OUT, G, -g);
+          if (sat && vin > 2) { S.j(OUT, IN, -g); S.j(OUT, G, g); }
+          S.f(IN, -i); S.j(IN, OUT, -g); S.j(IN, G, g);    // a corrente de saída vem da entrada
+          if (sat && vin > 2) { S.j(IN, IN, g); S.j(IN, G, -g); }
+        },
+        report(S) { const vo = S.v(OUT) - S.v(G), vin = S.v(IN) - S.v(G);
+          return { v: vo, i: (this.alvo(S) - vo) / r, estado: vin < 7 ? `entrada baixa (${vin.toFixed(1)}V < 7V)` : `regulado: ${vo.toFixed(2)}V` }; } };
+    }
+
     case 'MOTOR': { // motor DC pequeno: resistência do enrolamento ~12Ω
       const r = 12;
       return { ...base,
@@ -317,7 +400,8 @@ export class Simulator {
       for (let k = 0; k < N; k++) { J[k * N + k] += GMIN; F[k] += GMIN * V[k]; }
       const dx = solve(J, F.map(v => -v), N);
       let m = 0; for (let k = 0; k < N; k++) m = Math.max(m, Math.abs(dx[k]));
-      const sc = m > 0.5 ? 0.5 / m : 1;
+      const lim = it < 25 ? 0.5 : Math.max(1e-7, 0.5 * 0.7 ** ((it - 25) / 3)); // amortecimento adaptativo (oscilações)
+      const sc = m > lim ? lim / m : 1;
       for (let k = 0; k < N; k++) V[k] += dx[k] * sc;
       if (m < 1e-7) { ok = true; break; }
     }

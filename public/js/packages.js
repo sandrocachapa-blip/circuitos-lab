@@ -72,6 +72,17 @@ export const PACOTES = [
       { q: 'Num display de cátodo comum, o pino comum liga-se…', o: ['Ao − (massa)', 'Ao +', 'A uma resistência de 10K ao +', 'Ao pino a'], c: 0, e: 'Cada segmento acende quando recebe + (através de 220Ω).' },
       { q: 'Porque um botão mecânico pode contar dois impulsos num só toque?', o: ['Os contactos «saltam» (bounce)', 'Porque a pilha está fraca', 'Por causa do LED', 'Não pode'], c: 0, e: 'Resolve-se com um condensador (filtro RC) ou por software (debounce).' },
     ] },
+  { id: 'p8', titulo: 'Módulo 8 · Circuitos integrados', subtitulo: 'NOR, flip-flop, descodificador, comparador, regulador e ULN2003', nivel: 'Avançado', duracao: '3 h',
+    objetivos: ['Ler folhas de dados (datasheets) e pinagens', 'Guardar informação com um flip-flop', 'Mostrar números com um descodificador BCD', 'Comparar tensões com um amplificador operacional', 'Regular a alimentação e comandar cargas'],
+    licoes: ['l48-nor', 'l43-flipflop', 'l44-bcd', 'l45-comparador', 'l46-7805', 'l47-uln'],
+    quiz: [
+      { q: 'Num flip-flop D, quando é que a saída Q copia a entrada D?', o: ['Na subida do relógio (CLK)', 'Sempre que D muda', 'Quando se desliga a alimentação', 'Nunca'], c: 0, e: 'Fora do impulso de relógio, Q guarda o último valor — é uma memória.' },
+      { q: 'Qual a tensão mínima recomendada na entrada de um 7805?', o: ['Cerca de 7V', '5V', '3,3V', '1,5V'], c: 0, e: 'O 7805 precisa de ~2V a mais do que a saída para regular.' },
+      { q: 'Num comparador (LM358), a saída fica ALTA quando…', o: ['IN+ é maior do que IN−', 'IN− é maior do que IN+', 'as duas entradas são iguais', 'não há alimentação'], c: 0, e: 'É assim que se detetam limiares: temperatura, luz, nível…' },
+      { q: 'Que número mostra o CD4511 com as entradas D C B A = 0 1 1 0?', o: ['6', '3', '5', '9'], c: 0, e: '0110 em binário = 4 + 2 = 6.' },
+      { q: 'Para que serve o pino COM do ULN2003?', o: ['Ligar os díodos de proteção ao + da carga', 'Ligar ao −', 'É uma entrada', 'Não se usa'], c: 0, e: 'Os díodos internos absorvem o pico das bobinas de relés e motores.' },
+      { q: 'Na porta NOR (7402), quando é que a saída é 1?', o: ['Quando as duas entradas são 0', 'Quando as duas são 1', 'Quando são diferentes', 'Sempre'], c: 0, e: 'NOR = NÃO-OU.' },
+    ] },
 ];
 
 // ------------------------------------------------------------------ descrição dos passos

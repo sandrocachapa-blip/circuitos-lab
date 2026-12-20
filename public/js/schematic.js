@@ -49,11 +49,12 @@ function symbol(part) {
       return { pins: [{ x: 0, y: -30 }, { x: 0, y: 30 }], svg: `<line x1="0" y1="-30" x2="0" y2="-6"/><line x1="0" y1="6" x2="0" y2="30"/><line x1="-16" y1="-6" x2="16" y2="-6"/><line x1="-9" y1="0" x2="9" y2="0" stroke-width="4"/><line x1="-16" y1="6" x2="16" y2="6"/><line x1="-9" y1="12" x2="9" y2="12" stroke-width="4"/><text x="10" y="-12" class="sym-lb">+</text>`, label: part.tipo === 'fonte' ? `HW-131 ${v}` : `Pilha ${v}`, power: true };
     }
     case 'npn': return { pins: [{ x: 10, y: 30 }, { x: -30, y: 0 }, { x: 10, y: -30 }], svg: `<circle cx="2" cy="0" r="19" fill="none"/><line x1="-30" y1="0" x2="-8" y2="0"/><line x1="-8" y1="-12" x2="-8" y2="12" stroke-width="3"/><path d="M-8,-5 L10,-17 L10,-30 M-8,5 L10,17 L10,30" fill="none"/><path d="M2,15 L10,17 L5,10" fill="none"/>`, label: 'PN2222' };
+    case 'l7805': return { pins: [{ x: -50, y: 0 }, { x: 0, y: 40 }, { x: 50, y: 0 }], svg: `<rect x="-30" y="-20" width="60" height="40" rx="3" fill="#15171b"/><line x1="-50" y1="0" x2="-30" y2="0"/><line x1="30" y1="0" x2="50" y2="0"/><line x1="0" y1="20" x2="0" y2="40"/><text x="0" y="-4" text-anchor="middle" class="sym-ic">7805</text><text x="-26" y="12" class="sym-pin">IN</text><text x="26" y="12" text-anchor="end" class="sym-pin">OUT</text>`, label: 'Regulador 5V', h: 40 };
     case 'rgb': { const b = block(4, ['R', '−', 'G', 'B'], 'RGB', 50); return { ...b, label: 'LED RGB' }; }
     case 'rele': { const b = block(6, ['Bob+', 'Bob−', 'COM', 'NF', 'NA', ''], 'RELÉ', 70); b.pins = [b.pins[0], b.pins[1], b.pins[2], b.pins[4], b.pins[3]]; return { ...b, label: 'Relé 5V' }; }
     default: {
       const def = PARTS[part.tipo]; if (def?.modo !== 'dip') return { pins: part.pins.map((_, k) => ({ x: k * 20, y: 0 })), svg: '', label: part.tipo };
-      const lab = { ne555: 'NE555', hc595: '74HC595', cd4017: 'CD4017', opto: '4N35', display7: '7 SEG', hc08: '74HC08 AND', hc32: '74HC32 OR', hc04: '74HC04 NOT', hc00: '74HC00 NAND', hc86: '74HC86 XOR' }[part.tipo];
+      const lab = { ne555: 'NE555', hc595: '74HC595', cd4017: 'CD4017', opto: '4N35', display7: '7 SEG', hc08: '7408 AND', hc32: '7432 OR', hc04: '7404 NOT', hc00: '7400 NAND', hc86: '7486 XOR', hc02: '7402 NOR', hc10: '7410 NAND3', hc11: '7411 AND3', hc27: '7427 NOR3', hc14: '7414 NOT', hc74: '7474 FF-D', cd4511: 'CD4511', lm358: 'LM358', uln2003: 'ULN2003' }[part.tipo] || part.tipo.toUpperCase();
       return { ...block(def.pinos, PIN_NOMES[part.tipo], lab, def.pinos >= 16 ? 90 : 80), label: '' };
     }
   }
@@ -185,7 +186,7 @@ const tip = q => { const L = Math.hypot(q.dx, q.dy) || 1; return { x: q.x + q.dx
 function powerFlag(q, txt) { return `<g class="pwr"><line x1="${q.x}" y1="${q.y}" x2="${q.x}" y2="${q.y - 14}"/><line x1="${q.x - 10}" y1="${q.y - 14}" x2="${q.x + 10}" y2="${q.y - 14}"/><text x="${q.x}" y="${q.y - 20}" text-anchor="middle">${esc(txt)}</text></g>`; }
 function groundFlag(q) { return `<g class="gnd"><line x1="${q.x}" y1="${q.y}" x2="${q.x}" y2="${q.y + 12}"/><line x1="${q.x - 12}" y1="${q.y + 12}" x2="${q.x + 12}" y2="${q.y + 12}"/><line x1="${q.x - 7}" y1="${q.y + 17}" x2="${q.x + 7}" y2="${q.y + 17}"/><line x1="${q.x - 2}" y1="${q.y + 22}" x2="${q.x + 2}" y2="${q.y + 22}"/></g>`; }
 function netVoltage(result, n) { return result?.nodeV?.[n]; }
-const REF = { resistencia: 'R', ldr: 'LDR', ntc: 'TH', pot: 'RV', led: 'D', diodo: 'D', eletrolitico: 'C', ceramico: 'C', botao: 'S', interruptor: 'SW', buzzer_a: 'BZ', buzzer_p: 'BZ', motor: 'M', pilha9v: 'BT', pilhasAA: 'BT', fonte: 'PS', npn: 'Q', rgb: 'D', rele: 'K', ne555: 'U', hc595: 'U', cd4017: 'U', hc08: 'U', hc32: 'U', hc04: 'U', hc00: 'U', hc86: 'U', opto: 'U', display7: 'DS' };
+const REF = { resistencia: 'R', ldr: 'LDR', ntc: 'TH', pot: 'RV', led: 'D', diodo: 'D', eletrolitico: 'C', ceramico: 'C', botao: 'S', interruptor: 'SW', buzzer_a: 'BZ', buzzer_p: 'BZ', motor: 'M', pilha9v: 'BT', pilhasAA: 'BT', fonte: 'PS', npn: 'Q', rgb: 'D', rele: 'K', ne555: 'U', hc595: 'U', cd4017: 'U', hc74: 'U', cd4511: 'U', lm358: 'U', uln2003: 'U', l7805: 'U', hc02: 'U', hc10: 'U', hc11: 'U', hc27: 'U', hc14: 'U', cd4011: 'U', cd4001: 'U', cd4081: 'U', cd4071: 'U', cd4070: 'U', cd4069: 'U', hc08: 'U', hc32: 'U', hc04: 'U', hc00: 'U', hc86: 'U', opto: 'U', display7: 'DS' };
 function refOf(p) { return `${REF[p.tipo] || 'X'}${p.id.split('-').pop()}`; }
 
 export const SCH_CSS = `
@@ -219,7 +220,7 @@ export function pinoutSVG(tipo) {
   const half = def.pinos / 2, rowH = 34, W = 560, bw = 120, bh = half * rowH + 20, x0 = W / 2 - bw / 2, y0 = 20;
   let s = `<svg viewBox="0 0 ${W} ${bh + 40}" xmlns="${NS}" class="pinout"><rect x="${x0}" y="${y0}" width="${bw}" height="${bh}" rx="4" fill="#fff" stroke="#111" stroke-width="3"/>`;
   s += `<path d="M${W / 2 - 16},${y0} a16,16 0 0 0 32,0" fill="#fff" stroke="#111" stroke-width="2.5"/>`;
-  s += `<text x="${W / 2}" y="${y0 + bh / 2 + 8}" text-anchor="middle" font-size="22" font-weight="800" font-family="Arial">${esc({ ne555: '555', hc595: '74HC595', cd4017: '4017', opto: '4N35', display7: '7-SEG', hc08: '74HC08', hc32: '74HC32', hc04: '74HC04', hc00: '74HC00', hc86: '74HC86' }[tipo] || '')}</text>`;
+  s += `<text x="${W / 2}" y="${y0 + bh / 2 + 8}" text-anchor="middle" font-size="22" font-weight="800" font-family="Arial">${esc(({ ne555: '555', hc595: '74HC595', cd4017: '4017', opto: '4N35', display7: '7-SEG' }[tipo] || tipo.replace('hc', '74').toUpperCase()) || '')}</text>`;
   for (let k = 0; k < def.pinos; k++) {
     const left = k < half, row = left ? k : def.pinos - 1 - k, y = y0 + 22 + row * rowH;
     const xp = left ? x0 : x0 + bw, dir = left ? -1 : 1;

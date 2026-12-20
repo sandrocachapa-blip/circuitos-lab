@@ -189,7 +189,20 @@ export function buildPart(part) {
       }
       break;
     }
-    case 'hc08': case 'hc32': case 'hc04': case 'hc00': case 'hc86': g = dipBody(part, part.tipo.replace('hc', '74HC'), 'TI'); break;
+    case 'hc08': case 'hc32': case 'hc04': case 'hc00': case 'hc86': case 'hc14': case 'hc02': case 'hc10': case 'hc11': case 'hc27': case 'hc74':
+      g = dipBody(part, part.tipo.replace('hc', '74HC'), 'TI'); break;
+    case 'cd4011': case 'cd4001': case 'cd4081': case 'cd4071': case 'cd4070': case 'cd4069': case 'cd4511': g = dipBody(part, `${part.tipo.toUpperCase()}BE`); break;
+    case 'lm358': g = dipBody(part, 'LM358P'); break;
+    case 'uln2003': g = dipBody(part, 'ULN2003A'); break;
+    case 'l7805': {
+      g = new THREE.Group(); const pts = part.pins.map(id => hp(id));
+      pts.forEach(q => g.add(wire([V(q.x, -0.3, q.z), V(q.x, 1.2, q.z)], 0.09)));
+      const body = box(3.9, 3.4, 1.7, M.black); body.position.set(pts[1].x, 2.9, pts[1].z); g.add(body);
+      const tab = box(3.9, 2.4, 0.5, M.metal); tab.position.set(pts[1].x, 5.8, pts[1].z - 0.6); g.add(tab);
+      const holeT = cyl(0.5, 0.5, 0.55, M.black); holeT.rotation.x = Math.PI / 2; holeT.position.set(pts[1].x, 6.1, pts[1].z - 0.6); g.add(holeT);
+      const lab = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.8), new THREE.MeshStandardMaterial({ map: labelTex(['L7805', 'CV'], { w: 256, h: 128, bg: '#18181a', fg: '#ccc', size: 50 }) }));
+      lab.position.set(pts[1].x, 3.0, pts[1].z + 0.86); g.add(lab); break;
+    }
     case 'resistencia': g = axial(part, () => resistorBody(p.r)); break;
     case 'diodo': g = axial(part, diodeBody, 1.7, 0.8); break;
     case 'led': {

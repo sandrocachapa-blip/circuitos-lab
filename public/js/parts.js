@@ -24,15 +24,27 @@ export function resistorBands(r) {
  * 'fonte' = encaixa nas calhas na ponta esquerda.
  */
 const Q2 = [[[1, 2], 3], [[4, 5], 6], [[9, 10], 8], [[12, 13], 11]];
+const C40 = [[[1, 2], 3], [[5, 6], 4], [[8, 9], 10], [[12, 13], 11]];
 export const LOGIC_ICS = {
   hc08: { fn: 'AND', nome: '74HC08 (4× E / AND)', simbolo: 'A·B', gates: Q2 },
   hc32: { fn: 'OR', nome: '74HC32 (4× OU / OR)', simbolo: 'A+B', gates: Q2 },
   hc00: { fn: 'NAND', nome: '74HC00 (4× NAND)', simbolo: '(A·B)\u0305', gates: Q2 },
   hc86: { fn: 'XOR', nome: '74HC86 (4× XOR)', simbolo: 'A⊕B', gates: Q2 },
   hc04: { fn: 'NOT', nome: '74HC04 (6× NÃO / NOT)', simbolo: 'Ā', gates: [[[1], 2], [[3], 4], [[5], 6], [[9], 8], [[11], 10], [[13], 12]] },
+  hc14: { fn: 'NOT', gates: [[[1], 2], [[3], 4], [[5], 6], [[9], 8], [[11], 10], [[13], 12]] },
+  hc02: { fn: 'NOR', gates: [[[2, 3], 1], [[5, 6], 4], [[8, 9], 10], [[11, 12], 13]] },
+  hc10: { fn: 'NAND', gates: [[[1, 2, 13], 12], [[3, 4, 5], 6], [[9, 10, 11], 8]] },
+  hc11: { fn: 'AND', gates: [[[1, 2, 13], 12], [[3, 4, 5], 6], [[9, 10, 11], 8]] },
+  hc27: { fn: 'NOR', gates: [[[1, 2, 13], 12], [[3, 4, 5], 6], [[9, 10, 11], 8]] },
+  cd4011: { fn: 'NAND', gates: C40 }, cd4001: { fn: 'NOR', gates: C40 }, cd4081: { fn: 'AND', gates: C40 }, cd4071: { fn: 'OR', gates: C40 }, cd4070: { fn: 'XOR', gates: C40 },
+  cd4069: { fn: 'NOT', gates: [[[1], 2], [[3], 4], [[5], 6], [[9], 8], [[11], 10], [[13], 12]] },
 };
 const GATE_PINS = ['1 1A', '2 1B', '3 1Y', '4 2A', '5 2B', '6 2Y', '7 GND', '8 3Y', '9 3A', '10 3B', '11 4Y', '12 4A', '13 4B', '14 VCC'];
 const NOT_PINS = ['1 1A', '2 1Y', '3 2A', '4 2Y', '5 3A', '6 3Y', '7 GND', '8 4Y', '9 4A', '10 5Y', '11 5A', '12 6Y', '13 6A', '14 VCC'];
+const NOR02_PINS = ['1 1Y', '2 1A', '3 1B', '4 2Y', '5 2A', '6 2B', '7 GND', '8 3A', '9 3B', '10 3Y', '11 4A', '12 4B', '13 4Y', '14 VCC'];
+const G3_PINS = ['1 1A', '2 1B', '3 2A', '4 2B', '5 2C', '6 2Y', '7 GND', '8 3Y', '9 3A', '10 3B', '11 3C', '12 1Y', '13 1C', '14 VCC'];
+const C40_PINS = ['1 A', '2 B', '3 J', '4 K', '5 C', '6 D', '7 VSS', '8 E', '9 F', '10 L', '11 M', '12 G', '13 H', '14 VDD'];
+const C69_PINS = ['1 A', '2 G', '3 B', '4 H', '5 C', '6 I', '7 VSS', '8 J', '9 D', '10 K', '11 E', '12 L', '13 F', '14 VDD'];
 
 export const PARTS = {
   fonte: { nome: 'Fonte HW-131', grupo: 'Alimentação', modo: 'fonte',
@@ -72,6 +84,38 @@ export const PARTS = {
     info: 'Apita sozinho quando recebe tensão (tem oscilador interno). Perna comprida no +.' },
   buzzer_p: { nome: 'Buzzer passivo', grupo: 'Interruptores e som', modo: 'dois', params: { ativo: false },
     info: 'Não tem oscilador: só faz som com um sinal a ligar e desligar (ex.: saída do 555). Com tensão fixa dá apenas um clique.' },
+  hc02: { nome: '7402 / 74HC02 (NOR)', grupo: 'Lógica 74xx (extra)', modo: 'dip', pinos: 14, params: {},
+    info: 'Quatro portas NOR (OU negado): a saída só é 1 quando as duas entradas são 0. Atenção: aqui a saída da porta 1 é o pino 1 e as entradas os pinos 2 e 3.' },
+  hc10: { nome: '7410 / 74HC10 (NAND de 3 entradas)', grupo: 'Lógica 74xx (extra)', modo: 'dip', pinos: 14, params: {},
+    info: 'Três portas NAND de 3 entradas. Porta 1: entradas 1, 2 e 13, saída 12.' },
+  hc11: { nome: '7411 / 74HC11 (AND de 3 entradas)', grupo: 'Lógica 74xx (extra)', modo: 'dip', pinos: 14, params: {},
+    info: 'Três portas E de 3 entradas: saída 1 só com as três entradas a 1. Porta 1: entradas 1, 2 e 13, saída 12.' },
+  hc27: { nome: '7427 / 74HC27 (NOR de 3 entradas)', grupo: 'Lógica 74xx (extra)', modo: 'dip', pinos: 14, params: {},
+    info: 'Três portas NOR de 3 entradas. Porta 1: entradas 1, 2 e 13, saída 12.' },
+  hc14: { nome: '7414 / 74HC14 (NOT Schmitt-trigger)', grupo: 'Lógica 74xx (extra)', modo: 'dip', pinos: 14, params: {},
+    info: 'Seis inversores com histerese (Schmitt-trigger): limpam sinais com ruído ou de subida lenta. Mesma pinagem do 7404.' },
+  hc74: { nome: '7474 / 74HC74 (2× flip-flop D)', grupo: 'Flip-flops e descodificadores (extra)', modo: 'dip', pinos: 14, params: {},
+    info: 'Dois flip-flops D: na subida do relógio (CLK) a saída Q copia a entrada D e guarda-a — é uma memória de 1 bit. PRE e CLR (ativos a 0) forçam Q a 1 ou a 0; ligue-os ao + se não os usar.' },
+  cd4511: { nome: 'CD4511 (descodificador BCD → 7 seg.)', grupo: 'Flip-flops e descodificadores (extra)', modo: 'dip', pinos: 16, params: {},
+    info: 'Converte um número binário (A=1, B=2, C=4, D=8) nos segmentos do display de cátodo comum. LT (3) e BL (4) ao +, LE (5) ao −. Use 220Ω em cada segmento.' },
+  cd4011: { nome: 'CD4011 (4× NAND, CMOS)', grupo: 'Lógica CMOS 40xx (extra)', modo: 'dip', pinos: 14, params: {},
+    info: 'Quatro NAND da família CMOS 4000 (3 a 15V). Porta 1: entradas 1 e 2, saída 3. 14 VDD, 7 VSS. Nunca deixe entradas CMOS soltas.' },
+  cd4001: { nome: 'CD4001 (4× NOR, CMOS)', grupo: 'Lógica CMOS 40xx (extra)', modo: 'dip', pinos: 14, params: {},
+    info: 'Quatro NOR CMOS. Porta 1: entradas 1 e 2, saída 3. Com dois NOR faz-se uma memória (latch SR).' },
+  cd4081: { nome: 'CD4081 (4× AND, CMOS)', grupo: 'Lógica CMOS 40xx (extra)', modo: 'dip', pinos: 14, params: {},
+    info: 'Quatro portas E CMOS. Porta 1: entradas 1 e 2, saída 3.' },
+  cd4071: { nome: 'CD4071 (4× OR, CMOS)', grupo: 'Lógica CMOS 40xx (extra)', modo: 'dip', pinos: 14, params: {},
+    info: 'Quatro portas OU CMOS. Porta 1: entradas 1 e 2, saída 3.' },
+  cd4070: { nome: 'CD4070 (4× XOR, CMOS)', grupo: 'Lógica CMOS 40xx (extra)', modo: 'dip', pinos: 14, params: {},
+    info: 'Quatro portas OU-exclusivo CMOS. Porta 1: entradas 1 e 2, saída 3.' },
+  cd4069: { nome: 'CD4069 (6× NOT, CMOS)', grupo: 'Lógica CMOS 40xx (extra)', modo: 'dip', pinos: 14, params: {},
+    info: 'Seis inversores CMOS. Inversor 1: entrada 1, saída 2.' },
+  lm358: { nome: 'LM358 (2× amplificador operacional)', grupo: 'Analógicos e potência (extra)', modo: 'dip', pinos: 8, params: {},
+    info: 'Dois amplificadores operacionais. Como comparador: a saída fica ALTA quando IN+ > IN−. Pinos: 1 OUT1, 2 IN1−, 3 IN1+, 4 GND, 8 VCC.' },
+  uln2003: { nome: 'ULN2003 (7× Darlington)', grupo: 'Analógicos e potência (extra)', modo: 'dip', pinos: 16, params: {},
+    info: 'Sete «interruptores» de potência (até 500mA cada) para relés, motores e motores de passo. Entrada no pino 1 → a saída 16 liga ao −. Pino 8 ao −, pino 9 (COM, díodos de proteção) ao + da carga.' },
+  l7805: { nome: '7805 (regulador 5V)', grupo: 'Analógicos e potência (extra)', modo: 'linha3', params: { v: 5 },
+    info: 'Regulador de tensão: com 7 a 25V na entrada dá 5V certinhos na saída. Pinos (face com letras para si): ENTRADA, MASSA, SAÍDA.' },
   pilha9v: { nome: 'Pilha 9V', grupo: 'Extra (fora do kit)', modo: 'dois', params: { v: 9 },
     info: 'Pilha de 9V com conector de mola. 1.º clique = fio vermelho (+), 2.º = fio preto (−). Também pode alimentar a fonte HW-131.' },
   pilhasAA: { nome: 'Suporte 2× pilhas AA (3V)', grupo: 'Extra (fora do kit)', modo: 'dois', params: { v: 3 },
@@ -84,15 +128,15 @@ export const PARTS = {
     info: 'Interruptor comandado por um eletroíman. Pinos: bobina +, bobina −, COM, NA (normalmente aberto), NF (normalmente fechado). Use sempre um díodo em paralelo com a bobina.' },
   display7: { nome: 'Display 7 segmentos', grupo: 'Extra (fora do kit)', modo: 'dip', pinos: 10, params: {},
     info: 'Cátodo comum (5161AS). Pinos: 1 e, 2 d, 3 −, 4 c, 5 ponto, 6 b, 7 a, 8 −, 9 f, 10 g. Cada segmento é um LED e precisa de resistência (220Ω).' },
-  hc08: { nome: '74HC08 (porta E / AND)', grupo: 'Lógica digital (extra)', modo: 'dip', pinos: 14, params: {},
+  hc08: { nome: '7408 / 74HC08 (E / AND)', grupo: 'Lógica 74xx (extra)', modo: 'dip', pinos: 14, params: {},
     info: 'Quatro portas E (AND): a saída só é 1 quando A E B são 1. Pino 14 ao +, pino 7 ao −. Porta 1: entradas 1 e 2, saída 3.' },
-  hc32: { nome: '74HC32 (porta OU / OR)', grupo: 'Lógica digital (extra)', modo: 'dip', pinos: 14, params: {},
+  hc32: { nome: '7432 / 74HC32 (OU / OR)', grupo: 'Lógica 74xx (extra)', modo: 'dip', pinos: 14, params: {},
     info: 'Quatro portas OU (OR): a saída é 1 quando A OU B (ou ambas) são 1. Pino 14 ao +, pino 7 ao −. Porta 1: entradas 1 e 2, saída 3.' },
-  hc04: { nome: '74HC04 (porta NÃO / NOT)', grupo: 'Lógica digital (extra)', modo: 'dip', pinos: 14, params: {},
+  hc04: { nome: '7404 / 74HC04 (NÃO / NOT)', grupo: 'Lógica 74xx (extra)', modo: 'dip', pinos: 14, params: {},
     info: 'Seis inversores (NOT): a saída é o contrário da entrada. Pino 14 ao +, pino 7 ao −. Inversor 1: entrada 1, saída 2.' },
-  hc00: { nome: '74HC00 (porta NAND)', grupo: 'Lógica digital (extra)', modo: 'dip', pinos: 14, params: {},
+  hc00: { nome: '7400 / 74HC00 (NAND)', grupo: 'Lógica 74xx (extra)', modo: 'dip', pinos: 14, params: {},
     info: 'Quatro portas NAND (E negado): a saída só é 0 quando as duas entradas são 1. Com NANDs constrói-se qualquer outra porta.' },
-  hc86: { nome: '74HC86 (porta XOR)', grupo: 'Lógica digital (extra)', modo: 'dip', pinos: 14, params: {},
+  hc86: { nome: '7486 / 74HC86 (XOR)', grupo: 'Lógica 74xx (extra)', modo: 'dip', pinos: 14, params: {},
     info: 'Quatro portas OU-exclusivo (XOR): a saída é 1 quando as entradas são diferentes.' },
   ne555: { nome: 'NE555 (temporizador)', grupo: 'Extra (fora do kit)', modo: 'dip', pinos: 8, params: {},
     info: 'Temporizador clássico. Pinos: 1 GND, 2 TRIG, 3 OUT, 4 RESET, 5 CTRL, 6 THR, 7 DIS, 8 VCC. Coloque o pino 1 na linha e.' },
@@ -105,7 +149,13 @@ export const PIN_NOMES = {
   opto: ['1 Ânodo', '2 Cátodo', '3 NC', '4 Emissor', '5 Coletor', '6 Base'],
   hc595: ['1 QB', '2 QC', '3 QD', '4 QE', '5 QF', '6 QG', '7 QH', '8 GND', "9 QH'", '10 SRCLR', '11 SRCLK', '12 RCLK', '13 OE', '14 SER', '15 QA', '16 VCC'], pot: ['Ponta 1', 'Cursor', 'Ponta 2'],
   ne555: ['1 GND', '2 TRIG', '3 OUT', '4 RESET', '5 CTRL', '6 THR', '7 DIS', '8 VCC'],
-  fonte: ['+ sup.', '− sup.', '− inf.', '+ inf.'], hc08: GATE_PINS, hc32: GATE_PINS, hc00: GATE_PINS, hc86: GATE_PINS, hc04: NOT_PINS, crocodilo: ['Garra 1', 'Garra 2'], pilha9v: ['+ (vermelho)', '− (preto)'], pilhasAA: ['+ (vermelho)', '− (preto)'], motor: ['Terminal 1', 'Terminal 2'],
+  fonte: ['+ sup.', '− sup.', '− inf.', '+ inf.'], hc08: GATE_PINS, hc32: GATE_PINS, hc00: GATE_PINS, hc86: GATE_PINS, hc04: NOT_PINS, hc14: NOT_PINS, hc02: NOR02_PINS, hc10: G3_PINS, hc11: G3_PINS, hc27: G3_PINS,
+  cd4011: C40_PINS, cd4001: C40_PINS, cd4081: C40_PINS, cd4071: C40_PINS, cd4070: C40_PINS, cd4069: C69_PINS,
+  hc74: ['1 1CLR', '2 1D', '3 1CLK', '4 1PRE', '5 1Q', '6 1Q\u0305', '7 GND', '8 2Q\u0305', '9 2Q', '10 2PRE', '11 2CLK', '12 2D', '13 2CLR', '14 VCC'],
+  cd4511: ['1 B', '2 C', '3 LT', '4 BL', '5 LE', '6 D', '7 A', '8 VSS', '9 e', '10 d', '11 c', '12 b', '13 a', '14 g', '15 f', '16 VDD'],
+  lm358: ['1 OUT1', '2 IN1−', '3 IN1+', '4 GND', '5 IN2+', '6 IN2−', '7 OUT2', '8 VCC'],
+  uln2003: ['1 IN1', '2 IN2', '3 IN3', '4 IN4', '5 IN5', '6 IN6', '7 IN7', '8 GND', '9 COM', '10 OUT7', '11 OUT6', '12 OUT5', '13 OUT4', '14 OUT3', '15 OUT2', '16 OUT1'],
+  l7805: ['Entrada', 'Massa', 'Saída 5V'], crocodilo: ['Garra 1', 'Garra 2'], pilha9v: ['+ (vermelho)', '− (preto)'], pilhasAA: ['+ (vermelho)', '− (preto)'], motor: ['Terminal 1', 'Terminal 2'],
   rele: ['Bobina +', 'Bobina −', 'COM', 'NA', 'NF'],
   display7: ['1 e', '2 d', '3 −', '4 c', '5 ponto', '6 b', '7 a', '8 −', '9 f', '10 g'],
   cd4017: ['1 Q5', '2 Q1', '3 Q0', '4 Q2', '5 Q6', '6 Q7', '7 Q3', '8 VSS', '9 Q8', '10 Q4', '11 Q9', '12 CO', '13 INH', '14 CLK', '15 RST', '16 VDD'],
@@ -135,7 +185,13 @@ export function toElements(part, net) {
   const p = part.params, id = part.id;
   switch (part.tipo) {
     case 'jumper': case 'crocodilo': return []; // ligação ideal (fusão de redes)
-    case 'hc08': case 'hc32': case 'hc04': case 'hc00': case 'hc86': return [{ id, type: 'LOGIC', nodes: part.pins.map((_, k) => net(k)), params: { fn: LOGIC_ICS[part.tipo].fn, gates: LOGIC_ICS[part.tipo].gates } }];
+    case 'hc74': return [{ id, type: 'DFF', nodes: part.pins.map((_, k) => net(k)), params: { ffs: [{ d: 2, clk: 3, pre: 4, clr: 1, q: 5, nq: 6 }, { d: 12, clk: 11, pre: 10, clr: 13, q: 9, nq: 8 }] } }];
+    case 'cd4511': return [{ id, type: 'BCD7', nodes: part.pins.map((_, k) => net(k)), params: {} }];
+    case 'uln2003': return [{ id, type: 'ULN', nodes: part.pins.map((_, k) => net(k)), params: {} }];
+    case 'lm358': return [{ id, type: 'OPAMP', nodes: part.pins.map((_, k) => net(k)), params: { amps: [[1, 2, 3], [7, 6, 5]] } }];
+    case 'l7805': return [{ id, type: 'REG', nodes: [net(0), net(1), net(2)], params: { v: p.v } }];
+    case 'hc08': case 'hc32': case 'hc04': case 'hc00': case 'hc86': case 'hc14': case 'hc02': case 'hc10': case 'hc11': case 'hc27':
+    case 'cd4011': case 'cd4001': case 'cd4081': case 'cd4071': case 'cd4070': case 'cd4069': return [{ id, type: 'LOGIC', nodes: part.pins.map((_, k) => net(k)), params: { fn: LOGIC_ICS[part.tipo].fn, gates: LOGIC_ICS[part.tipo].gates } }];
     case 'fonte': return p.ligado ? [
       { id: `${id}.sup`, type: 'V', nodes: [net(0), net(1)], params: { v: p.vTop } },
       { id: `${id}.inf`, type: 'V', nodes: [net(3), net(2)], params: { v: p.vBot } }] : [];

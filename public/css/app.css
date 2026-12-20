@@ -108,6 +108,9 @@ button, select, input { font: inherit; color: inherit; }
 .list-item small { color: var(--muted); }
 
 .mobilenav { display: none; }
+.gbtn { display: flex; width: 100%; align-items: center; gap: 6px; background: none; border: 0; padding: 4px 0; cursor: pointer; text-align: left; }
+.gbtn small { margin-left: auto; color: #6c6a63; font-size: 10px; }
+.gbtn:hover { color: var(--gold2); }
 .projname { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; margin-right: 4px; }
 .projname.dirty::after { content: ' ●'; color: var(--gold); }
 .seg button:disabled { opacity: .3; cursor: default; }

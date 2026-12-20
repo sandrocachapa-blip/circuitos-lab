@@ -1,8 +1,5 @@
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { sql, send, readBody, isId } from './_db.js';
-
-const hash = (pin, salt = randomBytes(16).toString('hex')) => `${salt}:${scryptSync(String(pin), salt, 32).toString('hex')}`;
-const confere = (pin, guardado) => { const [salt, h] = guardado.split(':'); const a = Buffer.from(h, 'hex'), b = scryptSync(String(pin), salt, 32); return a.length === b.length && timingSafeEqual(a, b); };
+import { randomBytes } from 'node:crypto';
+import { sql, send, readBody, isId, hash, confere } from './_db.js';
 const pinValido = p => /^\d{4,8}$/.test(String(p || ''));
 
 async function novaSessao() {
@@ -44,7 +41,7 @@ export default async function handler(req, res) {
     if (!(await autenticado(req))) return send(res, 401, { erro: 'Sessão inválida ou expirada.' });
 
     if (acao === 'resumo') {
-      const alunos = await sql`SELECT a.id, a.nome, a.turma, a.criado_em, a.ultimo_acesso,
+      const alunos = await sql`SELECT a.id, a.nome, a.turma, a.criado_em, a.ultimo_acesso, (a.pin_hash IS NOT NULL) AS tem_password,
           (SELECT count(*)::int FROM circuitos c WHERE c.aluno_id = a.id) AS circuitos
         FROM alunos a ORDER BY a.turma NULLS LAST, a.nome`;
       const prog = await sql`SELECT aluno_id, licao, nota, concluida_em FROM progresso`;
@@ -65,6 +62,11 @@ export default async function handler(req, res) {
       if (!isId(b.aluno_id)) return send(res, 400, { erro: 'aluno_id em falta' });
       const t = String(b.turma || '').trim().toUpperCase().slice(0, 40) || null;
       await sql`UPDATE alunos SET turma = ${t} WHERE id = ${b.aluno_id}`; return send(res, 200, { ok: true });
+    }
+    if (acao === 'reporPassword') {
+      if (!isId(b.aluno_id)) return send(res, 400, { erro: 'aluno_id em falta' });
+      await sql`UPDATE alunos SET pin_hash = NULL WHERE id = ${b.aluno_id}`; await sql`DELETE FROM aluno_sessoes WHERE aluno_id = ${b.aluno_id}`;
+      return send(res, 200, { ok: true });
     }
     if (acao === 'apagarAluno') {
       if (!isId(b.aluno_id)) return send(res, 400, { erro: 'aluno_id em falta' });

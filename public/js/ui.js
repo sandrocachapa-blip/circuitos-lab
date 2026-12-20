@@ -8,7 +8,7 @@ import { LESSONS, SOLUCOES, tabelaVerdade } from './lessons.js';
 import { medirResistencia, fmtOhm } from './instruments.js';
 import { CORES, valorDasFaixas, faixasDoValor, fmtValor, resistorSVG } from './colorcode.js';
 import { Schematic, pinoutSVG } from './schematic.js';
-import { api, store } from './api.js';
+import { api, store, setSessao } from './api.js';
 import { PACOTES, passosDaLicao, verificarPasso, material, pacoteDaLicao } from './packages.js';
 
 const $ = s => document.querySelector(s);
@@ -48,7 +48,7 @@ function icon(tipo) {
     case 'diodo': return svg(`${leg}<rect x="12" y="10" width="16" height="8" rx="2" fill="#141414"/><rect x="24" y="10" width="2.5" height="8" fill="#ccc"/>`);
     case 'npn': return svg('<path d="M12,22 V8 a8,8 0 0 1 16,0 V22 Z" fill="#18181a"/><text x="20" y="17" font-size="6" fill="#aaa" text-anchor="middle">2222</text>');
     case 'crocodilo': return svg('<path d="M6,20 C10,0 30,0 34,20" stroke="#d8322a" stroke-width="3" fill="none"/><path d="M2,22 l6,-4 l2,6 Z M32,18 l6,4 l-6,4 Z" fill="#c9ccd2"/>');
-    case 'opto': case 'hc595': case 'ne555': case 'cd4017': case 'hc08': case 'hc32': case 'hc04': case 'hc00': case 'hc86': { const n = { opto: 3, hc595: 8, ne555: 4, cd4017: 8 }[tipo] || 7; return svg(`<rect x="4" y="8" width="32" height="12" rx="1.5" fill="${tipo === 'opto' ? '#ece6d6' : '#1b1b1e'}"/>${[...Array(n)].map((_, k) => `<rect x="${6 + k * (28 / n)}" y="4" width="2" height="4" fill="#bbb"/><rect x="${6 + k * (28 / n)}" y="20" width="2" height="4" fill="#bbb"/>`).join('')}`); }
+    case 'opto': case 'hc595': case 'ne555': case 'cd4017': { const n = { opto: 3, hc595: 8, ne555: 4, cd4017: 8 }[tipo] || 7; return svg(`<rect x="4" y="8" width="32" height="12" rx="1.5" fill="${tipo === 'opto' ? '#ece6d6' : '#1b1b1e'}"/>${[...Array(n)].map((_, k) => `<rect x="${6 + k * (28 / n)}" y="4" width="2" height="4" fill="#bbb"/><rect x="${6 + k * (28 / n)}" y="20" width="2" height="4" fill="#bbb"/>`).join('')}`); }
     case 'botao': return svg('<rect x="10" y="8" width="20" height="16" fill="#18181a"/><circle cx="20" cy="16" r="5" fill="#3c3c40" stroke="#777"/>');
     case 'buzzer_a': case 'buzzer_p': return svg(`<circle cx="20" cy="14" r="10" fill="#18181a"/><circle cx="20" cy="14" r="2" fill="#000" stroke="#444"/>${tipo === 'buzzer_a' ? '<text x="27" y="9" font-size="7" fill="#fff">+</text>' : ''}`);
     case 'pilha9v': return svg('<rect x="8" y="6" width="24" height="18" rx="2" fill="#d9ad55"/><rect x="13" y="2" width="5" height="4" fill="#bbb"/><rect x="22" y="2" width="5" height="4" fill="#bbb"/><text x="20" y="19" font-size="8" font-weight="700" text-anchor="middle">9V</text>');
@@ -57,7 +57,9 @@ function icon(tipo) {
     case 'motor': return svg('<rect x="6" y="7" width="22" height="14" rx="6" fill="#c9ccd2"/><rect x="28" y="13" width="8" height="2" fill="#999"/><rect x="34" y="6" width="2.5" height="16" fill="#e8c21f"/>');
     case 'rele': return svg('<rect x="8" y="3" width="24" height="22" rx="2" fill="#2457c5"/><text x="20" y="17" font-size="6" fill="#fff" text-anchor="middle">SRD-05</text>');
     case 'display7': return svg('<rect x="10" y="2" width="20" height="24" rx="1.5" fill="#1a1a1c"/><path d="M15,6 h10 M25,7 v6 M25,15 v6 M15,22 h10 M15,15 v6 M15,7 v6 M15,14 h10" stroke="#ff3b2f" stroke-width="2"/>');
-    default: return svg('');
+    case 'l7805': return svg('<rect x="13" y="1" width="14" height="8" fill="#c9ccd2"/><circle cx="20" cy="5" r="2" fill="#333"/><rect x="12" y="8" width="16" height="12" fill="#18181a"/><path d="M15,20 v7 M20,20 v7 M25,20 v7" stroke="#bbb" stroke-width="1.6"/>');
+    default: { const d = PARTS[tipo]; if (d?.modo !== 'dip') return svg(''); const n = d.pinos / 2;
+      return svg(`<rect x="3" y="8" width="34" height="12" rx="1.5" fill="#1b1b1e"/>${[...Array(n)].map((_, k) => `<rect x="${5 + k * (30 / n)}" y="4" width="2" height="4" fill="#bbb"/><rect x="${5 + k * (30 / n)}" y="20" width="2" height="4" fill="#bbb"/>`).join('')}`); }
   }
 }
 
@@ -65,8 +67,10 @@ function icon(tipo) {
 function renderPalette() {
   const grupos = {};
   for (const [tipo, def] of Object.entries(PARTS)) (grupos[def.grupo] ||= []).push(tipo);
-  $('#palette').innerHTML = Object.entries(grupos).map(([g, tipos]) => `<div class="group-title">${esc(g)}</div>` +
-    tipos.map(t => `<button class="part-btn${st.placing?.tipo === t ? ' on' : ''}" data-tipo="${t}" title="${esc(PARTS[t].info)}">${icon(t)}<span>${esc(PARTS[t].nome)}</span></button>`).join('')).join('');
+  st.abertos ||= store.get('cl_grupos', null) || Object.keys(grupos).filter(g => !g.includes('extra'));
+  $('#palette').innerHTML = Object.entries(grupos).map(([g, tipos]) => { const aberto = st.abertos.includes(g) || tipos.includes(st.placing?.tipo);
+    return `<button class="group-title gbtn" data-g="${esc(g)}">${aberto ? '▾' : '▸'} ${esc(g)} <small>${tipos.length}</small></button>` + (aberto ? tipos.map(t => `<button class="part-btn${st.placing?.tipo === t ? ' on' : ''}" data-tipo="${t}" title="${esc(PARTS[t].info)}">${icon(t)}<span>${esc(PARTS[t].nome)}</span></button>`).join('') : ''); }).join('');
+  document.querySelectorAll('#palette [data-g]').forEach(b => b.onclick = () => { const g = b.dataset.g; st.abertos = st.abertos.includes(g) ? st.abertos.filter(x => x !== g) : [...st.abertos, g]; store.set('cl_grupos', st.abertos); renderPalette(); });
 }
 $('#palette').addEventListener('click', ev => {
   const b = ev.target.closest('[data-tipo]'); if (!b) return;
@@ -521,7 +525,7 @@ async function checkLesson(L, out) {
   return res;
 }
 async function marcar(id, nota = null, registado = false) {
-  if (st.done.has(id)) return; st.done.add(id); await api.concluir(st.aluno, id, nota, registado);
+  if (st.done.has(id) || !st.aluno?.id) return; st.done.add(id); await api.concluir(st.aluno, id, nota, registado);
   toast('Etapa concluída! O progresso foi guardado.', 'ok'); setTimeout(renderLessons, 1200);
 }
 
@@ -713,31 +717,72 @@ function confirmModal(title, text, ok) {
     () => { $('#mOk').onclick = () => { closeModal(); ok(); }; $('#mNo').onclick = closeModal; });
 }
 
-function loginModal() {
-  modal(`<h2>Bem-vindo ao Circuitos Lab ⚡</h2><p>Escreva o seu nome para guardar os circuitos e o progresso nas lições.</p>
-    <input type="text" id="mNome" placeholder="Nome do aluno" value="${esc(st.aluno?.nome || '')}" maxlength="60" autocomplete="name">
-    <input type="text" id="mTurma" placeholder="Turma (ex.: ELET-2027-A) — opcional" value="${esc(st.aluno?.turma || '')}" maxlength="40" style="text-transform:uppercase">
-    <button class="btn gold" id="mEntrar" style="width:100%">Entrar</button>
+function mostrarAluno() { $('#alunoNome').textContent = st.aluno ? (st.aluno.turma ? `${st.aluno.nome} · ${st.aluno.turma}` : st.aluno.nome) : 'Entrar'; }
+async function entrouComo(aluno, msg) {
+  st.aluno = aluno; store.set('cl_aluno', aluno); setSessao(aluno.token || null);
+  mostrarAluno(); st.done = await api.progresso(aluno); renderLessons(); closeModal();
+  toast(msg || (aluno.local ? 'Sem ligação ao servidor: o progresso fica guardado neste dispositivo.' : `Olá, ${aluno.nome}! Escolha uma lição para começar.`), aluno.local ? '' : 'ok');
+}
+function loginModal(aba = 'entrar', aviso = '') {
+  const reg = aba === 'registar';
+  modal(`<h2>Bem-vindo ao Circuitos Lab ⚡</h2>
+    <nav class="tabs" style="margin:6px 0 12px"><button data-aba="entrar" class="${reg ? '' : 'on'}">Entrar</button><button data-aba="registar" class="${reg ? 'on' : ''}">Criar conta</button></nav>
+    ${aviso ? `<div class="result no" style="margin:0 0 10px">${esc(aviso)}</div>` : ''}
+    <p>${reg ? 'Crie a sua conta para guardar os circuitos e o progresso. O nome tem de ser único na escola — use nome e apelido.' : 'Entre com o seu nome e a sua palavra-passe.'}</p>
+    <input type="text" id="mNome" placeholder="Nome e apelido" value="${esc(st.aluno?.nome || '')}" maxlength="60" autocomplete="username">
+    <input type="password" id="mPass" placeholder="Palavra-passe (mín. 4 caracteres)" maxlength="64" autocomplete="${reg ? 'new-password' : 'current-password'}">
+    ${reg ? `<input type="password" id="mPass2" placeholder="Repita a palavra-passe" maxlength="64" autocomplete="new-password">
+      <input type="text" id="mTurma" placeholder="Turma (ex.: ELET-2027-A) — opcional" maxlength="40" style="text-transform:uppercase">` : ''}
+    <div id="mErr" class="small" style="color:var(--red);min-height:18px"></div>
+    <button class="btn gold" id="mEntrar" style="width:100%">${reg ? 'Criar conta' : 'Entrar'}</button>
     <p class="small" style="text-align:center;margin:14px 0 0"><a href="/formador.html" style="color:var(--gold)">Sou formador → Painel do formador</a></p>`, () => {
+    document.querySelectorAll('#modalCard [data-aba]').forEach(b => b.onclick = () => loginModal(b.dataset.aba));
+    const err = t => { $('#mErr').textContent = t; $('#mEntrar').disabled = false; $('#mEntrar').textContent = reg ? 'Criar conta' : 'Entrar'; };
     const go = async () => {
-      const nome = $('#mNome').value.trim(); if (nome.length < 2) { $('#mNome').focus(); return; }
-      $('#mEntrar').textContent = 'A entrar…';
-      st.aluno = await api.entrar(nome, $('#mTurma').value.trim()); store.set('cl_aluno', st.aluno);
-      $('#alunoNome').textContent = st.aluno.turma ? `${st.aluno.nome} · ${st.aluno.turma}` : st.aluno.nome; st.done = await api.progresso(st.aluno); renderLessons(); closeModal();
-      if (st.aluno.local) toast('Sem ligação ao servidor: o progresso fica guardado neste dispositivo.');
-      else toast(`Olá, ${st.aluno.nome}! Escolha uma lição para começar.`, 'ok');
+      const nome = $('#mNome').value.trim(), pass = $('#mPass').value;
+      if (nome.length < 2) return err('Escreva o seu nome.');
+      if (pass.length < 4) return err('A palavra-passe deve ter pelo menos 4 caracteres.');
+      if (reg && pass !== $('#mPass2').value) return err('As palavras-passe não coincidem.');
+      $('#mEntrar').disabled = true; $('#mEntrar').textContent = 'Um momento…';
+      const r = await api.conta(reg ? 'registar' : 'entrar', nome, pass, reg ? $('#mTurma').value.trim() : undefined);
+      if (r.offline) return entrouComo(api.localAluno(nome));
+      if (r.erro) return err(r.erro);
+      if (r.precisaPassword) return modal(`<h2>Criar palavra-passe</h2><p>Olá, ${esc(r.nome)}! A sua conta ainda não tem palavra-passe. Confirme a que escreveu para a proteger.</p>
+        <input type="password" id="mP2" placeholder="Repita a palavra-passe" maxlength="64" autocomplete="new-password"><div id="mErr2" class="small" style="color:var(--red);min-height:18px"></div>
+        <button class="btn gold" id="mOk" style="width:100%">Guardar e entrar</button>`, () => {
+        const ok = async () => { if ($('#mP2').value !== pass) { $('#mErr2').textContent = 'Não coincide.'; return; }
+          const r2 = await api.conta('definirPassword', nome, pass); if (r2.erro) { $('#mErr2').textContent = r2.erro; return; } entrouComo(r2.aluno, 'Palavra-passe criada. A sua conta está protegida.'); };
+        $('#mOk').onclick = ok; $('#mP2').onkeydown = e => { if (e.key === 'Enter') ok(); }; setTimeout(() => $('#mP2').focus(), 50);
+      });
+      entrouComo(r.aluno);
     };
-    $('#mEntrar').onclick = go; $('#mNome').onkeydown = e => { if (e.key === 'Enter') go(); }; setTimeout(() => $('#mNome').focus(), 50);
+    $('#mEntrar').onclick = go;
+    document.querySelectorAll('#modalCard input').forEach(i => { i.onkeydown = e => { if (e.key === 'Enter') go(); }; });
+    setTimeout(() => (st.aluno?.nome ? $('#mPass') : $('#mNome')).focus(), 50);
   });
 }
-$('#alunoChip').onclick = loginModal;
+function contaModal() {
+  if (!st.aluno || st.aluno.local) return loginModal();
+  modal(`<h2>👤 ${esc(st.aluno.nome)}</h2><p>Turma: <b>${esc(st.aluno.turma || '—')}</b></p>
+    <input type="text" id="cTurma" placeholder="Mudar de turma" value="${esc(st.aluno.turma || '')}" maxlength="40" style="text-transform:uppercase">
+    <div class="row"><button class="btn ghost" id="cTurmaOk">Guardar turma</button><button class="btn ghost" id="cSair">⏻ Sair</button><button class="btn gold" id="cFechar">Fechar</button></div>`, () => {
+    $('#cFechar').onclick = closeModal;
+    $('#cTurmaOk').onclick = async () => { const r = await fetch('/api/alunos', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${st.aluno.token}` }, body: JSON.stringify({ acao: 'turma', turma: $('#cTurma').value }) }).then(x => x.json()).catch(() => null);
+      if (r?.id) { st.aluno = { ...st.aluno, turma: r.turma }; store.set('cl_aluno', st.aluno); mostrarAluno(); toast('Turma atualizada.', 'ok'); closeModal(); } else toast('Não foi possível mudar a turma.', 'erro'); };
+    $('#cSair').onclick = async () => { await api.sair(); store.set('cl_aluno', null); setSessao(null); st.aluno = null; st.done = new Set(); renderLessons(); mostrarAluno(); loginModal(); };
+  });
+}
+setSessao(null, () => { const nome = st.aluno?.nome; st.aluno = nome ? { nome } : null; store.set('cl_aluno', null); setSessao(null); loginModal('entrar', 'A sua sessão expirou. Entre de novo para guardar.'); });
+$('#alunoChip').onclick = () => contaModal();
 
 // ------------------------------------------------------------------ projetos
 $('#btnNovo').onclick = () => {
   const novo = () => { stopSimIfRunning(); if (st.guide) stopGuide(); st.circuit.clear(); st.circuito = { id: null, nome: '' }; select(null); changed(); setDirty(false); toast('Novo projeto. (↶ recupera o anterior)'); };
   if (st.dirty && st.circuit.parts.length) confirmModal('Novo projeto', 'O projeto atual tem alterações por guardar. Começar um novo mesmo assim? (Pode recuperá-lo com ↶.)', novo); else novo();
 };
+function precisaConta() { if (st.aluno?.id) return false; loginModal('entrar', 'Entre na sua conta para guardar.'); return true; }
 async function gravar(nome, id) {
+  if (precisaConta()) return;
   const r = await api.guardar(st.aluno, { id, nome, dados: st.circuit.serialize() });
   st.circuito = { id: r.id, nome }; save(); setDirty(false);
   toast(r.local ? `«${nome}» guardado neste dispositivo.` : `«${nome}» guardado na nuvem.`, 'ok'); return r;
@@ -764,6 +809,7 @@ $('#fileImport').onchange = async e => {
 };
 
 async function projetos() {
+  if (precisaConta()) return;
   modal('<h2>📂 Os meus projetos</h2><p>A carregar…</p>');
   const list = (await api.listar(st.aluno)).sort((a, b) => new Date(b.atualizado) - new Date(a.atualizado));
   modal(`<h2>📂 Os meus projetos</h2>
@@ -811,12 +857,14 @@ function loadCircuit(data, meta) {
   const ver = new URLSearchParams(location.search).get('ver');
   const saved = store.get('cl_atual', null);
   if (ver) {
-    const c = await api.abrir({ id: ver });
+    const c = await api.abrir({ id: ver }, localStorage.getItem('cl_formador_token') || undefined);
     if (c?.dados) { loadCircuit(c.dados, { id: null, nome: `${c.nome} (cópia)` }); toast(`A ver o circuito «${c.nome}» de um aluno. As alterações não mudam o original.`); }
     else toast('Não foi possível abrir o circuito.', 'erro');
   } else if (saved?.parts?.length) loadCircuit(saved, saved.circuito); else { bench.sync([]); sch.render(); }
   st.aluno = store.get('cl_aluno', null);
-  if (st.aluno) { $('#alunoNome').textContent = st.aluno.turma ? `${st.aluno.nome} · ${st.aluno.turma}` : st.aluno.nome; st.done = await api.progresso(st.aluno); renderLessons(); }
+  if (st.aluno && !st.aluno.local && !st.aluno.token) { st.aluno = { nome: st.aluno.nome }; store.set('cl_aluno', null); if (!ver) loginModal('entrar', 'Agora as contas têm palavra-passe. Entre com o seu nome (se ainda não tem palavra-passe, vai criá-la já a seguir).'); }
+  else if (st.aluno) { setSessao(st.aluno.token || null); mostrarAluno(); st.done = await api.progresso(st.aluno); renderLessons();
+    if (!st.aluno.local) api.eu().then(e => { if (e && e !== 'offline') { st.aluno = { ...st.aluno, nome: e.nome, turma: e.turma }; store.set('cl_aluno', st.aluno); mostrarAluno(); } }); }
   else if (!ver) loginModal();
   else { st.aluno = { id: 'local:formador', nome: 'Formador', local: true }; $('#alunoNome').textContent = 'Formador'; }
   pushHist(); setDirty(false); updateHistUI();

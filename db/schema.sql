@@ -29,3 +29,9 @@ CREATE INDEX IF NOT EXISTS tentativas_aluno_idx ON tentativas (aluno_id, licao);
 CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS formador_sessoes (token TEXT PRIMARY KEY, expira TIMESTAMPTZ NOT NULL);
 CREATE TABLE IF NOT EXISTS formador_falhas (em TIMESTAMPTZ NOT NULL DEFAULT now());
+
+-- Passwords e sessões dos alunos (dez. 2026)
+ALTER TABLE alunos ADD COLUMN IF NOT EXISTS pin_hash TEXT;
+CREATE TABLE IF NOT EXISTS aluno_sessoes (token TEXT PRIMARY KEY, aluno_id BIGINT NOT NULL REFERENCES alunos(id) ON DELETE CASCADE, expira TIMESTAMPTZ NOT NULL);
+CREATE INDEX IF NOT EXISTS aluno_sessoes_aluno_idx ON aluno_sessoes (aluno_id);
+CREATE TABLE IF NOT EXISTS aluno_falhas (nome_key TEXT NOT NULL, em TIMESTAMPTZ NOT NULL DEFAULT now());

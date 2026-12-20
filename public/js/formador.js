@@ -5,7 +5,7 @@ import { LESSONS } from './lessons.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const TOKEN_KEY = 'cl_formador_token';
-const st = { token: sessionStorage.getItem(TOKEN_KEY), dados: null, turma: '__todas', busca: '', tab: 'alunos', ordem: 'nome' };
+const st = { token: localStorage.getItem(TOKEN_KEY), dados: null, turma: '__todas', busca: '', tab: 'alunos', ordem: 'nome' };
 
 const ETAPAS = PACOTES.flatMap(p => [...p.licoes.map(id => ({ id, p: p.id })), { id: `q-${p.id}`, p: p.id, quiz: true }]);
 const TITULO = Object.fromEntries([...LESSONS.map(l => [l.id, l.titulo]), ...PACOTES.map(p => [`q-${p.id}`, `Questionário — ${p.titulo}`])]);
@@ -39,13 +39,13 @@ async function ecraEntrada() {
     const p1 = $('#pin1').value.trim();
     if (!/^\d{4,8}$/.test(p1)) { toast('O PIN deve ter 4 a 8 algarismos.', 'erro'); return; }
     if (!temPin && p1 !== $('#pin2').value.trim()) { toast('Os PIN não coincidem.', 'erro'); return; }
-    try { const r = await api(temPin ? 'entrar' : 'definirPin', { pin: p1 }); st.token = r.token; sessionStorage.setItem(TOKEN_KEY, r.token); carregar(); }
+    try { const r = await api(temPin ? 'entrar' : 'definirPin', { pin: p1 }); st.token = r.token; localStorage.setItem(TOKEN_KEY, r.token); carregar(); }
     catch (e) { toast(e.message, 'erro'); }
   };
   $('#pinGo').onclick = go; document.querySelectorAll('#fmMain input').forEach(i => { i.onkeydown = e => { if (e.key === 'Enter') go(); }; });
   setTimeout(() => $('#pin1')?.focus(), 50);
 }
-function sair(expirou) { st.token = null; sessionStorage.removeItem(TOKEN_KEY); if (expirou) toast('A sessão expirou. Entre de novo.'); ecraEntrada(); }
+function sair(expirou) { st.token = null; localStorage.removeItem(TOKEN_KEY); if (expirou) toast('A sessão expirou. Entre de novo.'); ecraEntrada(); }
 
 // ------------------------------------------------------------------ dados
 async function carregar() {
@@ -109,7 +109,7 @@ function render() {
 function tabAlunos(A) {
   if (!A.length) return '<div class="empty">Ainda não há alunos. Os alunos aparecem aqui quando entram na app com o nome (e a turma).</div>';
   return `<div class="tbl-wrap"><table class="tbl"><tr><th>Aluno</th><th>Turma</th><th>Progresso</th><th>Aulas</th><th>Questionários</th><th>Tentativas falhadas</th><th>Circuitos</th><th>Último acesso</th></tr>
-    ${A.map(a => `<tr class="click" data-aluno="${a.id}"><td><b>${esc(a.nome)}</b></td><td>${a.turma ? `<span class="tag">${esc(a.turma)}</span>` : '<span class="muted">—</span>'}</td>
+    ${A.map(a => `<tr class="click" data-aluno="${a.id}"><td><b>${esc(a.nome)}</b>${a.tem_password ? '' : ' <span class="tag" title="Ainda não criou palavra-passe">sem palavra-passe</span>'}</td><td>${a.turma ? `<span class="tag">${esc(a.turma)}</span>` : '<span class="muted">—</span>'}</td>
       <td><span class="pbar"><i style="width:${a.pct}%"></i></span>${a.pct}%</td><td>${a.aulas} / ${LESSONS.length}</td>
       <td>${a.quizN ? `${a.quizN}/${PACOTES.length} · média ${a.quizMedia}%` : '<span class="muted">—</span>'}</td>
       <td class="${a.falhas > 5 ? 'bad' : ''}">${a.falhas}</td><td>${a.circuitos}</td><td class="${a.ativo ? 'good' : 'muted'}">${dataPT(a.ultimo_acesso)}</td></tr>`).join('')}</table></div>`;
@@ -160,12 +160,17 @@ async function detalhe(id) {
     ${PACOTES.map(p => `<div class="mod">${esc(p.titulo)}</div>${[...p.licoes, `q-${p.id}`].map(lid => { const pr = a.prog.get(lid), t = a.tent.get(lid);
       return `<div class="li"><span>${pr ? '✅' : t?.falhas ? '🔸' : '⬜'} ${esc(TITULO[lid])}</span><span class="muted">${pr ? (pr.nota != null ? `<b class="good">${pr.nota}%</b> · ` : '') + dataPT(pr.concluida_em) : ''}${t?.falhas ? ` <span class="bad">${t.falhas} falha(s)</span>` : ''}</span></div>`; }).join('')}`).join('')}
     <div class="mod">Circuitos guardados</div><div id="dCirc" class="small muted">A carregar…</div>
-    <div class="row" style="margin-top:16px"><button class="btn ghost" id="dTurma">Mudar turma</button><button class="btn ghost" id="dDel" style="border-color:#7a2c25;color:var(--red)">Apagar aluno</button><button class="btn gold" id="dClose">Fechar</button></div></div>`, () => {
+    <div class="row" style="margin-top:16px"><button class="btn ghost" id="dTurma">Mudar turma</button><button class="btn ghost" id="dPass">Repor palavra-passe</button><button class="btn ghost" id="dDel" style="border-color:#7a2c25;color:var(--red)">Apagar aluno</button><button class="btn gold" id="dClose">Fechar</button></div></div>`, () => {
     $('#dClose').onclick = closeModal;
     $('#dTurma').onclick = () => modal(`<h2>Mudar turma</h2><p>${esc(a.nome)}</p><input type="text" id="nt" value="${esc(a.turma || '')}" placeholder="Turma (vazio = sem turma)" style="text-transform:uppercase">
       <div class="row"><button class="btn gold" id="ntOk">Guardar</button><button class="btn ghost" id="ntNo">Cancelar</button></div>`, () => {
       $('#ntNo').onclick = () => detalhe(id);
       $('#ntOk').onclick = async () => { try { await api('mudarTurma', { aluno_id: id, turma: $('#nt').value }); toast('Turma atualizada.', 'ok'); closeModal(); carregar(); } catch (e) { toast(e.message, 'erro'); } };
+    });
+    $('#dPass').onclick = () => modal(`<h2>Repor palavra-passe</h2><p>${esc(a.nome)} vai escolher uma palavra-passe nova da próxima vez que entrar (o progresso mantém-se). As sessões abertas são terminadas.</p>
+      <div class="row"><button class="btn gold" id="rpOk">Repor</button><button class="btn ghost" id="rpNo">Cancelar</button></div>`, () => {
+      $('#rpNo').onclick = () => detalhe(id);
+      $('#rpOk').onclick = async () => { try { await api('reporPassword', { aluno_id: id }); toast('Palavra-passe reposta.', 'ok'); closeModal(); carregar(); } catch (e) { toast(e.message, 'erro'); } };
     });
     $('#dDel').onclick = () => modal(`<h2>Apagar aluno</h2><p>Vai apagar <b>${esc(a.nome)}</b> com todo o progresso, tentativas e ${a.circuitos} circuito(s). Esta ação não pode ser desfeita.</p>
       <div class="row"><button class="btn gold" id="delOk" style="background:var(--red);color:#fff">Apagar definitivamente</button><button class="btn ghost" id="delNo">Cancelar</button></div>`, () => {

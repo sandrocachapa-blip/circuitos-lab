@@ -50,13 +50,13 @@ export function tabelaVerdade(circuit, entradas) {
   return { entradas: ins, saidas: outs, linhas };
 }
 
-function portaLogica(c, tipoCI, fn, nEntradas) {
+function portaLogica(c, tipoCI, fn, nEntradas, pinsIn = [1, 2]) {
   const e = base(c); if (e) return e;
-  const ic = c.parts.find(p => p.tipo === tipoCI); if (!ic) return falta(`Falta o circuito integrado ${tipoCI.replace('hc', '74HC')}.`);
+  const ic = c.parts.find(p => p.tipo === tipoCI); if (!ic) return falta(`Falta o circuito integrado ${tipoCI.replace('hc', '74')}.`);
   const net = c.resolver();
   const btnDe = pin => c.parts.find(p => (p.tipo === 'botao' || p.tipo === 'interruptor') && p.pins.some(h => net(h) === net(ic.pins[pin - 1])));
-  const ins = [btnDe(1), nEntradas > 1 ? btnDe(2) : null].filter(Boolean);
-  if (ins.length < nEntradas) return falta(nEntradas > 1 ? 'Ligue um botão à entrada 1A (pino 1) e outro à entrada 1B (pino 2).' : 'Ligue um botão à entrada 1A (pino 1).');
+  const ins = [btnDe(pinsIn[0]), nEntradas > 1 ? btnDe(pinsIn[1]) : null].filter(Boolean);
+  if (ins.length < nEntradas) return falta(nEntradas > 1 ? `Ligue um botão a cada entrada (pinos ${pinsIn[0]} e ${pinsIn[1]}).` : `Ligue um botão à entrada (pino ${pinsIn[0]}).`);
   if (!c.parts.some(p => p.tipo === 'led')) return falta('Falta o LED na saída.');
   const t = tabelaVerdade(c, ins);
   const erradas = t.linhas.filter(l => (l.saidas[0] === 1) !== fn(l.entradas));
@@ -605,6 +605,85 @@ export const LESSONS = [
       return { ok: true, msg: 'Arranque → fica ligado; paragem → desliga e não volta sozinho. Auto-retenção perfeita!' };
     } },
 
+  // ======================= CIRCUITOS INTEGRADOS =======================
+  { id: 'l48-nor', titulo: '48. Porta NOR (7402)', nivel: 'Intermédio',
+    objetivo: 'O LED só acende quando NENHUM dos dois botões está premido.',
+    passos: ['7402: 14 ao +, 7 ao −.', 'ATENÇÃO à pinagem: na porta 1 a saída é o pino 1 e as entradas os pinos 2 e 3.', 'Botão do + ao pino 2 e outro ao pino 3, cada um com 10K ao −.', 'Pino 1 → 1K → LED → −.'],
+    teoria: 'NOR = NÃO-OU: 0 NOR 0 = 1; tudo o resto = 0. Cada fabricante numera os pinos de forma diferente — consulte sempre a folha de dados (datasheet)!',
+    verificar: c => portaLogica(c, 'hc02', ([a, b]) => !(a || b), 2, [2, 3]) },
+  { id: 'l43-flipflop', titulo: '43. Memória de 1 bit: flip-flop D (7474)', nivel: 'Avançado',
+    objetivo: 'Guardar um bit: o LED fica com o valor de DADOS no momento em que se toca em RELÓGIO.',
+    passos: ['74HC74: 14 ao +, 7 ao −. Pinos 1 (CLR) e 4 (PRE) ao + (não usados).', 'Botão DADOS do + ao pino 2 (D) com 10K ao −.', 'Botão RELÓGIO do + ao pino 3 (CLK) com 10K ao −.', 'Pino 5 (Q) → 1K → LED → −.',
+      'Simule: prima DADOS e, sem largar, toque em RELÓGIO → acende. Largue tudo: continua aceso! Toque só em RELÓGIO → apaga.'],
+    teoria: 'O flip-flop é a base de toda a memória digital (registos, contadores, a RAM do computador). Só «olha» para D no instante em que o relógio sobe.',
+    verificar(c) {
+      const e = base(c); if (e) return e;
+      const ic = c.parts.find(p => p.tipo === 'hc74'); if (!ic) return falta('Falta o 74HC74.');
+      const net = c.resolver(), btn = pin => c.parts.find(p => p.tipo === 'botao' && p.pins.some(h => net(h) === net(ic.pins[pin - 1])));
+      const d = btn(2), k = btn(3); if (!d || !k) return falta('Precisa de um botão no pino 2 (D) e outro no pino 3 (CLK).');
+      const S = (id, v) => ({ [id]: { fechado: v } });
+      const r = cenario(c, [{ t: 0.05, set: S(d.id, true) }, { t: 0.1, ler: 'soD' }, { t: 0.15, set: S(k.id, true) }, { t: 0.2, set: S(k.id, false) }, { t: 0.25, set: S(d.id, false) }, { t: 0.35, ler: 'guardou' },
+        { t: 0.4, set: S(k.id, true) }, { t: 0.45, set: S(k.id, false) }, { t: 0.55, ler: 'limpou' }]);
+      const L = x => acesosEm(c, r[x]).length;
+      if (L('soD')) return falta('O LED acendeu só com DADOS — sem relógio não devia mudar. Confirme que o LED está no pino 5 (Q) e PRE (4) ao +.');
+      if (!L('guardou')) return falta('Depois do impulso de relógio o LED não ficou aceso. Confirme D (pino 2), CLK (pino 3) e CLR (pino 1) ao +.');
+      if (L('limpou')) return falta('Com DADOS a 0 e um novo relógio o LED devia apagar.');
+      return { ok: true, msg: 'O flip-flop guardou o 1, manteve-o e depois guardou o 0. Memória de 1 bit a funcionar!' };
+    } },
+  { id: 'l44-bcd', titulo: '44. Números no display com o CD4511', nivel: 'Avançado',
+    objetivo: 'Com 4 interruptores (A=1, B=2, C=4, D=8) escolher o número mostrado no display.',
+    passos: ['CD4511: 16 ao +, 8 ao −, LT (3) e BL (4) ao +, LE (5) ao −.', 'Interruptores do + para A (7), B (1), C (2) e D (6), cada entrada com 10K ao −.',
+      'Saídas a–g (13, 12, 11, 10, 9, 15, 14) → 220Ω → segmentos do display; comum do display ao −.', 'Simule: ligue A, B e C → 7; ligue A e C → 5.'],
+    teoria: 'BCD = cada algarismo decimal escrito com 4 bits. 7 = 0111 (4+2+1). O CD4511 faz o trabalho de acender os segmentos certos.',
+    verificar(c) {
+      const e = base(c); if (e) return e;
+      const ic = c.parts.find(p => p.tipo === 'cd4511'), d = c.parts.find(p => p.tipo === 'display7'); if (!ic || !d) return falta('Precisa do CD4511 e do display.');
+      const net = c.resolver(), sw = pin => c.parts.find(p => (p.tipo === 'interruptor' || p.tipo === 'botao') && p.pins.some(h => net(h) === net(ic.pins[pin - 1])));
+      const bits = [sw(7), sw(1), sw(2), sw(6)]; if (bits.some(x => !x)) return falta('Ligue um interruptor a cada entrada: A (7), B (1), C (2) e D (6).');
+      const mostra = v => { const a = analisar(c, { override: Object.fromEntries(bits.map((b, k) => [b.id, { fechado: !!(v >> k & 1) }])) });
+        return ['a', 'b', 'c', 'd', 'e', 'f', 'g'].filter(k => a.final.parts[`${d.id}.${k}`]?.estado === 'aceso').join(''); };
+      const s7 = mostra(7), s5 = mostra(5);
+      if (s7 !== 'abc') return falta(`Com A+B+C devia aparecer o 7 (a,b,c) mas acendem: ${s7 || 'nenhum'}. Confirme as ligações dos segmentos.`);
+      if (s5 !== 'acdfg') return falta(`Com A+C devia aparecer o 5 mas acendem: ${s5 || 'nenhum'}.`);
+      return { ok: true, msg: 'O display mostra 7 e 5 conforme os interruptores. Descodificador BCD a funcionar!' };
+    } },
+  { id: 'l45-comparador', titulo: '45. Comparador com LM358: sensor de luz ajustável', nivel: 'Avançado',
+    objetivo: 'O LED acende quando escurece, e o ponto de disparo regula-se no potenciómetro.',
+    passos: ['LM358: 8 ao +, 4 ao −.', 'LDR do + para o pino 2 (IN−) e 10K do pino 2 ao −.', 'Potenciómetro entre + e −, com o cursor ligado ao pino 3 (IN+).', 'Pino 1 (OUT) → 1K → LED → −.'],
+    teoria: 'O comparador compara duas tensões: OUT = ALTO se IN+ > IN−. Com o potenciómetro escolhe-se o limiar — é assim que se ajustam os sensores na indústria.',
+    verificar(c) {
+      const e = base(c); if (e) return e;
+      const l = c.parts.find(p => p.tipo === 'ldr'); if (!l || !c.parts.some(p => p.tipo === 'lm358')) return falta('Precisa do LM358 e da LDR.');
+      const claro = analisar(c, { override: { [l.id]: { luz: 95 } } }), escuro = analisar(c, { override: { [l.id]: { luz: 2 } } });
+      if (claro.acesos.size) return falta('Com luz o LED está aceso. A LDR deve ir do + ao pino 2 (IN−) e o limiar ao pino 3 (IN+).');
+      if (!escuro.acesos.size) return falta('No escuro o LED não acende. Confirme o LED na saída (pino 1) e o potenciómetro a meio.');
+      return { ok: true, msg: 'Com luz apagado, no escuro aceso — e o ponto de disparo ajusta-se no potenciómetro.' };
+    } },
+  { id: 'l46-7805', titulo: '46. Fonte de 5V com o regulador 7805', nivel: 'Intermédio',
+    objetivo: 'Obter 5V estáveis a partir da pilha de 9V para alimentar um LED.',
+    passos: ['Pilha 9V: + à ENTRADA do 7805, − à MASSA (pino do meio).', 'SAÍDA do 7805 → 1K → LED → massa.', 'Meça a tensão na saída com o multímetro.'],
+    teoria: 'O 7805 «queima» o excesso de tensão em calor: (9 − 5) × corrente. Precisa de pelo menos ~7V na entrada. É o coração de muitas fontes de alimentação.',
+    verificar(c) {
+      const reg = c.parts.find(p => p.tipo === 'l7805'); if (!reg) return falta('Falta o 7805.');
+      if (!c.parts.some(p => p.tipo === 'pilha9v' || p.tipo === 'fonte')) return falta('Falta a alimentação (pilha de 9V).');
+      const a = analisar(c); const r = a.final.parts[reg.id];
+      if (r.v < 4.7 || r.v > 5.2) return falta(`A saída do 7805 está a ${r.v.toFixed(2)}V. Confirme ENTRADA (+9V), MASSA (−) e SAÍDA.`);
+      if (!a.acesos.size) return falta('O 7805 dá 5V mas o LED não acende. Ligue SAÍDA → 1K → LED → massa.');
+      return { ok: true, msg: `Saída regulada a ${r.v.toFixed(2)}V a partir dos 9V da pilha.` };
+    } },
+  { id: 'l47-uln', titulo: '47. Comandar cargas com o ULN2003', nivel: 'Avançado',
+    objetivo: 'Um botão na entrada IN1 liga o motor ligado à saída OUT1.',
+    passos: ['ULN2003: pino 8 ao −, pino 9 (COM) ao +.', 'Motor entre o + e o pino 16 (OUT1).', 'Botão do + para o pino 1 (IN1).'],
+    teoria: 'O ULN2003 tem 7 transístores Darlington com díodos de proteção incluídos (pino COM). É muito usado em placas de automação para comandar relés e motores de passo a partir de um microcontrolador.',
+    verificar(c) {
+      const e = base(c); if (e) return e;
+      const m = c.parts.find(p => p.tipo === 'motor'), b = c.parts.find(p => p.tipo === 'botao'); if (!m || !b || !c.parts.some(p => p.tipo === 'uln2003')) return falta('Precisa do ULN2003, do motor e do botão.');
+      const off = analisar(c, { override: { [b.id]: { fechado: false } } }).final.parts[m.id], on = analisar(c, { override: { [b.id]: { fechado: true } } }).final.parts[m.id];
+      if (off.estado !== 'parado') return falta('O motor roda sem premir o botão.');
+      if (on.estado === 'parado') return falta('Com o botão premido o motor não roda. Motor entre + e pino 16; pino 8 ao −.');
+      return { ok: true, msg: `Motor a rodar com ${(on.i * 1000).toFixed(0)}mA comandado pelo ULN2003.` };
+    } },
+
   { id: 'l15-555', titulo: '15. Pisca-pisca com o NE555 (extra)', nivel: 'Avançado',
     objetivo: 'Montar o 555 em modo astável para fazer um LED piscar.',
     passos: ['Coloque o NE555 com o pino 1 na linha e (a cavalo do canal central).',
@@ -721,4 +800,28 @@ Object.assign(SOLUCOES, {
   'l42-retencao': [['rele', 'a40'], ['interruptor', ['tp35', 'a35'], { fechado: true }], ['botao', ['b35', 'b40']], ['jumper', ['c35', 'c42'], { cor: 'amarelo' }],
     ['jumper', ['b43', 'c40'], { cor: 'azul' }], ['jumper', ['b41', 'tn41'], { cor: 'preto' }], ['diodo', ['c41', 'd40']],
     ['resistencia', ['e40', 'e46']], ['led', ['d46', 'd48'], { cor: 'vermelho' }], ['jumper', ['c48', 'tn47'], { cor: 'preto' }]],
+});
+
+Object.assign(SOLUCOES, {
+  'l48-nor': [['hc02', 'e30'], ['jumper', ['j30', 'bp31']], ['jumper', ['a36', 'tn37'], { cor: 'preto' }],
+    ['botao', ['c31', 'c26']], ['jumper', ['a26', 'tp25']], ['resistencia', ['b31', 'tn33'], { r: 10000 }],
+    ['botao', ['d32', 'd22']], ['jumper', ['a22', 'tp21']], ['resistencia', ['b32', 'tn35'], { r: 10000 }],
+    ['resistencia', ['a30', 'a40']], ['led', ['b40', 'b42'], { cor: 'verde' }], ['jumper', ['c42', 'tn43'], { cor: 'preto' }]],
+  'l43-flipflop': [['hc74', 'e30'], ['jumper', ['j30', 'bp31']], ['jumper', ['a36', 'tn37'], { cor: 'preto' }], ['jumper', ['a30', 'tp29']], ['jumper', ['a33', 'tp33']],
+    ['botao', ['b31', 'b25']], ['jumper', ['a25', 'tp25']], ['resistencia', ['c31', 'tn31'], { r: 10000 }],
+    ['botao', ['b32', 'b38']], ['jumper', ['a38', 'tp39']], ['resistencia', ['c32', 'tn35'], { r: 10000 }],
+    ['resistencia', ['a34', 'a44']], ['led', ['b44', 'b46'], { cor: 'vermelho' }], ['jumper', ['c46', 'tn45'], { cor: 'preto' }]],
+  'l44-bcd': [['cd4511', 'e20'], ['display7', 'e45'], ['jumper', ['j20', 'bp21']], ['jumper', ['a27', 'tn27'], { cor: 'preto' }],
+    ['jumper', ['a22', 'tp23']], ['jumper', ['a23', 'tp22']], ['jumper', ['a24', 'tn25'], { cor: 'preto' }], ['jumper', ['a47', 'tn47'], { cor: 'preto' }],
+    ['resistencia', ['g23', 'g48'], { r: 220 }], ['resistencia', ['h24', 'h49'], { r: 220 }], ['resistencia', ['i25', 'b48'], { r: 220 }], ['resistencia', ['j26', 'b46'], { r: 220 }],
+    ['resistencia', ['g27', 'b45'], { r: 220 }], ['resistencia', ['g21', 'g46'], { r: 220 }], ['resistencia', ['h22', 'h45'], { r: 220 }],
+    ['interruptor', ['b26', 'tp27']], ['resistencia', ['c26', 'tn28'], { r: 10000 }], ['interruptor', ['b20', 'tp19']], ['resistencia', ['c20', 'tn19'], { r: 10000 }],
+    ['interruptor', ['b21', 'tp21']], ['resistencia', ['c21', 'tn21'], { r: 10000 }], ['interruptor', ['b25', 'tp25']], ['resistencia', ['c25', 'tn29'], { r: 10000 }]],
+  'l45-comparador': [['lm358', 'e40'], ['jumper', ['j40', 'bp39']], ['jumper', ['a43', 'tn43'], { cor: 'preto' }],
+    ['ldr', ['a41', 'tp37']], ['resistencia', ['b41', 'tn41'], { r: 10000 }],
+    ['pot', 'h30'], ['jumper', ['j30', 'bp31']], ['jumper', ['j32', 'bn33'], { cor: 'preto' }], ['jumper', ['j31', 'b42'], { cor: 'amarelo' }],
+    ['resistencia', ['a40', 'a50']], ['led', ['b50', 'b52'], { cor: 'amarelo' }], ['jumper', ['c52', 'tn51'], { cor: 'preto' }]],
+  'l46-7805': [['pilha9v', ['a35', 'a37']], ['l7805', 'c40'], ['jumper', ['b35', 'b40']], ['jumper', ['b37', 'b41'], { cor: 'preto' }],
+    ['resistencia', ['d42', 'd48']], ['led', ['e48', 'e52'], { cor: 'verde' }], ['jumper', ['d52', 'a41'], { cor: 'preto' }]],
+  'l47-uln': [['uln2003', 'e40'], ['jumper', ['a47', 'tn47'], { cor: 'preto' }], ['jumper', ['j47', 'bp47']], ['botao', ['a40', 'tp39']], ['motor', ['bp41', 'j40']]],
 });

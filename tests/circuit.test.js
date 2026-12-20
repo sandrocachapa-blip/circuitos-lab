@@ -1,0 +1,89 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { netOf, HOLES } from '../public/js/board.js';
+import { Circuit } from '../public/js/circuit.js';
+import { autoPins } from '../public/js/parts.js';
+import { LESSONS } from '../public/js/lessons.js';
+
+const L = id => LESSONS.find(l => l.id === id);
+
+test('breadboard: colunas a–e ligadas, separadas de f–j, calhas contínuas', () => {
+  assert.equal(netOf('a5'), netOf('e5'));
+  assert.notEqual(netOf('e5'), netOf('f5'));
+  assert.notEqual(netOf('a5'), netOf('a6'));
+  assert.equal(netOf('tp3'), netOf('tp61'));
+  assert.equal(HOLES.filter(h => !h.rail).length, 630);
+  assert.equal(HOLES.filter(h => h.rail).length, 200);
+});
+
+test('furo ocupado é rejeitado; peça em curto na mesma fila também', () => {
+  const c = new Circuit();
+  assert.ok(c.add({ tipo: 'resistencia', pins: ['a10', 'a14'] }).ok);
+  const r = c.add({ tipo: 'led', pins: ['a14', 'a18'] });
+  assert.equal(r.ok, false);
+  assert.match(r.erro, /ocupado/);
+  assert.equal(c.add({ tipo: 'led', pins: ['b20', 'd20'] }).ok, false);
+});
+
+function circuitoLed({ resistencia = true } = {}) {
+  const c = new Circuit();
+  c.add({ tipo: 'fonte', pins: autoPins('fonte') });
+  c.add({ tipo: 'jumper', pins: ['tp5', 'a10'] });
+  if (resistencia) c.add({ tipo: 'resistencia', pins: ['b10', 'b14'] });
+  else c.add({ tipo: 'jumper', pins: ['b10', 'b14'] });
+  c.add({ tipo: 'led', pins: ['c14', 'c18'] });
+  c.add({ tipo: 'jumper', pins: ['d18', 'tn19'] });
+  return c;
+}
+
+test('lição 1 aceita LED com 1K e lição 2 com LED sem resistência', () => {
+  assert.equal(L('l1-led').verificar(circuitoLed()).ok, true);
+  assert.equal(L('l1-led').verificar(circuitoLed({ resistencia: false })).ok, false);
+  assert.equal(L('l2-queimar').verificar(circuitoLed({ resistencia: false })).ok, true);
+});
+
+test('verificação não altera o circuito real (LED não fica queimado)', () => {
+  const c = circuitoLed({ resistencia: false });
+  L('l2-queimar').verificar(c);
+  assert.ok(!c.parts.find(p => p.tipo === 'led').params.queimado);
+});
+
+test('lição 8: 555 astável completo pisca', () => {
+  const c = new Circuit();
+  c.add({ tipo: 'fonte', pins: autoPins('fonte') });
+  assert.ok(c.add({ tipo: 'ne555', pins: autoPins('ne555', 'e20') }).ok);
+  const add = (tipo, pins, params) => assert.ok(c.add({ tipo, pins, params }).ok, `${tipo} ${pins}`);
+  add('jumper', ['j20', 'bp21']);     // pino 8 -> +
+  add('jumper', ['a23', 'tp23']);     // pino 4 -> +
+  add('jumper', ['a20', 'tn21']);     // pino 1 -> −
+  add('resistencia', ['h21', 'bp27'], { r: 1000 });   // R1
+  add('resistencia', ['i21', 'i22'], { r: 10000 });   // R2
+  add('jumper', ['j22', 'b21']);      // 6 -> 2
+  add('eletrolitico', ['c21', 'tn22'], { c: 100e-6 });
+  add('resistencia', ['b22', 'b30'], { r: 1000 });
+  add('led', ['a30', 'a32']);
+  add('jumper', ['b32', 'tn33']);
+  const r = L('l8-555').verificar(c);
+  assert.equal(r.ok, true, r.msg);
+});
+
+test('serialização ida e volta', () => {
+  const c = circuitoLed();
+  const c2 = Circuit.load(JSON.parse(JSON.stringify(c.serialize())));
+  assert.equal(c2.parts.length, c.parts.length);
+  assert.equal(L('l1-led').verificar(c2).ok, true);
+});
+
+import { SOLUCOES } from '../public/js/lessons.js';
+for (const lesson of LESSONS) {
+  test(`solução da ${lesson.titulo} passa na verificação`, () => {
+    const c = new Circuit();
+    c.add({ tipo: 'fonte', pins: autoPins('fonte') });
+    for (const [tipo, pins, params] of SOLUCOES[lesson.id]) {
+      const r = c.add({ tipo, pins: typeof pins === 'string' ? autoPins(tipo, pins) : pins, params });
+      assert.ok(r.ok, `${tipo}: ${r.erro}`);
+    }
+    const v = lesson.verificar(c);
+    assert.equal(v.ok, true, v.msg);
+  });
+}

@@ -86,12 +86,9 @@ function prepare(el, idx) {
           return { vbe, vbc, ic, ib, dIc, dIb, dIe };
         },
         stamp(S) {
-          const c = this.calc(S), V = n.map(S.v);
+          const c = this.calc(S);
           const rows = [[c.ic, c.dIc], [c.ib, c.dIb], [-(c.ic + c.ib), c.dIe]];
-          rows.forEach(([I, d], k) => {
-            const lin = I - d.reduce((s, dv, j) => s + dv * V[j], 0);
-            S.f(n[k], lin); d.forEach((dv, j) => S.j(n[k], n[j], dv));
-          });
+          rows.forEach(([I, d], k) => { S.f(n[k], I); d.forEach((dv, j) => S.j(n[k], n[j], dv)); });
           S.g(n[1], n[2], 1e-12); S.g(n[1], n[0], 1e-12);
         },
         report(S) { const c = this.calc(S); return { ic: c.ic, ib: c.ib, i: c.ic, v: S.v(n[0]) - S.v(n[2]),

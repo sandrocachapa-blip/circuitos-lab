@@ -63,7 +63,7 @@ test('lição 8: 555 astável completo pisca', () => {
   add('resistencia', ['b22', 'b30'], { r: 1000 });
   add('led', ['a30', 'a32']);
   add('jumper', ['b32', 'tn33']);
-  const r = L('l8-555').verificar(c);
+  const r = L('l15-555').verificar(c);
   assert.equal(r.ok, true, r.msg);
 });
 

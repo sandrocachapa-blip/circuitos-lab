@@ -14,6 +14,9 @@ export const LED_CORES = {
   verde:    { vf: 2.1, hex: '#2bff4a' },
   azul:     { vf: 3.0, hex: '#2f6bff' },
   branco:   { vf: 3.0, hex: '#f4f7ff' },
+  'rgb-r':  { vf: 2.0, hex: '#ff2a1f' },
+  'rgb-g':  { vf: 3.0, hex: '#2bff4a' },
+  'rgb-b':  { vf: 3.1, hex: '#2f6bff' },
 };
 const LED_N = 2, LED_INOM = 0.02, LED_IMAX = 0.04, LED_RS = 15;
 
@@ -68,6 +71,90 @@ function prepare(el, idx) {
           const i = this.burnt ? 0 : this.diode(S).id; const v = S.v(n[0]) - S.v(n[1]);
           const estado = this.burnt ? 'queimado' : i > 3e-4 ? 'aceso' : 'apagado';
           return { v, i, estado, brilho: this.burnt ? 0 : Math.min(1, Math.max(0, i / 0.012)) ** 0.6, cor: p.cor };
+        } };
+    }
+
+    case 'DIODE': { // 1N4007
+      const nVt = 1.8 * VT, Is = 2.5e-9, x = idx(`${el.id}#x`);
+      const d = S => { const v = S.v(x) - S.v(n[1]); return { v, id: Is * (expLim(v / nVt) - 1), gd: Is / nVt * dexpLim(v / nVt) }; };
+      return { ...base,
+        stamp(S) { S.g(n[0], x, 1 / 0.05); const { v, id, gd } = d(S); S.g(x, n[1], gd); S.i(x, n[1], id - gd * v); },
+        report(S) { const { id } = d(S); return { v: S.v(n[0]) - S.v(n[1]), i: id, estado: id > 1e-4 ? 'a conduzir' : 'bloqueado' }; } };
+    }
+
+    case 'BUZZ': { // buzzer: carga resistiva; ativo toca com tensão, passivo toca com sinal alternado
+      const r = p.ativo ? 160 : 42;
+      return { ...base, edges: [], high: false,
+        stamp(S) { S.g(n[0], n[1], 1 / r); },
+        accept(S) {
+          const h = Math.abs(S.v(n[0]) - S.v(n[1])) > 1.5;
+          if (h !== this.high) { this.edges.push(S.t); this.high = h; }
+          while (this.edges.length && this.edges[0] < S.t - 0.5) this.edges.shift();
+        },
+        report(S) {
+          const v = S.v(n[0]) - S.v(n[1]); const freq = this.edges.length; // ≈ transições/0,5s ≈ Hz
+          const toca = p.ativo ? v > 2.5 : freq >= 2;
+          return { v, i: v / r, estado: toca ? 'a tocar' : (!p.ativo && this.high ? 'clique' : 'silêncio'), freq: p.ativo ? 2300 : Math.max(freq, 0) };
+        } };
+    }
+
+    case 'MOTOR': { // motor DC pequeno: resistência do enrolamento ~12Ω
+      const r = 12;
+      return { ...base,
+        stamp(S) { S.g(n[0], n[1], 1 / r); },
+        report(S) { const v = S.v(n[0]) - S.v(n[1]); const i = v / r;
+          return { v, i, rpm: Math.round(Math.max(-1, Math.min(1, v / 6)) * 9000), estado: Math.abs(v) > 0.8 ? (v > 0 ? 'a rodar ↻' : 'a rodar ↺') : 'parado' }; } };
+    }
+
+    case 'RELAY': { // relé 5V: [bobina+, bobina−, COM, NA, NF]; bobina 70Ω
+      const [B1, B2, COM, NO, NC] = n, rc = 70;
+      return { ...base, on: false,
+        stamp(S) { S.g(B1, B2, 1 / rc); S.g(COM, NO, this.on ? 20 : 1e-10); S.g(COM, NC, this.on ? 1e-10 : 20); },
+        accept(S) { const i = Math.abs(S.v(B1) - S.v(B2)) / rc; if (i > 0.05) this.on = true; else if (i < 0.01) this.on = false; },
+        report(S) { const v = S.v(B1) - S.v(B2); return { v, i: v / rc, estado: this.on ? 'ativado (COM→NA)' : 'repouso (COM→NF)', on: this.on }; } };
+    }
+
+    case 'OPTO': { // 4N35: pinos 1 A, 2 K, 3 NC, 4 E, 5 C, 6 B
+      const [A, K, , E, C] = n, x = idx(`${el.id}#x`), nVt = 1.8 * VT, Is = 0.01 / Math.exp(1.2 / (1.8 * VT)), CTR = 1.0;
+      const d = S => { const v = S.v(x) - S.v(K); return { v, id: Is * (expLim(v / nVt) - 1), gd: Is / nVt * dexpLim(v / nVt) }; };
+      return { ...base, ifLag: 0,
+        stamp(S) {
+          S.g(A, x, 1 / 5); const { v, id, gd } = d(S); S.g(x, K, gd); S.i(x, K, id - gd * v);
+          const vce = S.v(C) - S.v(E), th = Math.tanh(Math.max(vce, 0) / 0.15);
+          const ic = CTR * this.ifLag * th, dd = vce > 0 ? CTR * this.ifLag * (1 - th * th) / 0.15 : 0;
+          S.f(C, ic); S.f(E, -ic); S.j(C, C, dd); S.j(C, E, -dd); S.j(E, C, -dd); S.j(E, E, dd);
+          S.g(C, E, 1e-10);
+        },
+        accept(S) { this.ifLag = Math.max(0, d(S).id); },
+        report(S) { const vce = S.v(C) - S.v(E); const ic = CTR * this.ifLag * Math.tanh(Math.max(vce, 0) / 0.15);
+          return { if: this.ifLag, ic, i: ic, v: vce, estado: this.ifLag > 5e-4 ? 'LED interno aceso — saída a conduzir' : 'desligado' }; } };
+    }
+
+    case 'HC595': { // pinos 1..16
+      const P = k => n[k - 1], OUT = [15, 1, 2, 3, 4, 5, 6, 7], VCC = P(16), GND = P(8);
+      return { ...base, sr: 0, latch: 0, pSr: false, pR: false,
+        vcc(S) { return S.v(VCC) - S.v(GND); },
+        stamp(S) {
+          S.g(VCC, GND, 1 / 100000);
+          const on = this.vcc(S) > 2, oe = on && S.v(P(13)) - S.v(GND) < this.vcc(S) / 2, g = 1 / 50;
+          OUT.forEach((pin, k) => {
+            if (!oe) { S.g(P(pin), GND, 1e-10); return; }
+            S.g(P(pin), (this.latch >> k) & 1 ? VCC : GND, g);
+          });
+          if (on) S.g(P(9), (this.sr >> 7) & 1 ? VCC : GND, g);
+        },
+        accept(S) {
+          const vcc = this.vcc(S); if (vcc <= 2) return;
+          const hi = pin => S.v(P(pin)) - S.v(GND) > vcc / 2;
+          const sck = hi(11), rck = hi(12);
+          if (!hi(10)) this.sr = 0;
+          else if (sck && !this.pSr) this.sr = ((this.sr << 1) | (hi(14) ? 1 : 0)) & 0xff;
+          if (rck && !this.pR) this.latch = this.sr;
+          this.pSr = sck; this.pR = rck;
+        },
+        report(S) {
+          const bits = [...Array(8)].map((_, k) => (this.latch >> k) & 1 ? '1' : '0').join('');
+          return { estado: this.vcc(S) > 2 ? `QA…QH = ${bits}` : 'sem alimentação', bits, i: 0, v: this.vcc(S) };
         } };
     }
 
@@ -189,7 +276,7 @@ export class Simulator {
   _ctx(V, F, J) {
     const N = this.N;
     return {
-      dt: this.dt,
+      dt: this.dt, t: this.t,
       v: k => (k < 0 ? 0 : V[k]),
       f: (a, val) => { if (a >= 0) F[a] += val; },
       j: (a, b, val) => { if (a >= 0 && b >= 0) J[a * N + b] += val; },

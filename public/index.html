@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Circuitos Lab — Breadboard 3D</title>
+<meta name="description" content="Monte e simule circuitos eletrónicos numa breadboard 3D. Curso de eletrónica e automação.">
+<meta name="theme-color" content="#0d0e10">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d0e10'/%3E%3Cpath d='M14 32h10l4-8 8 16 4-8h10' stroke='%23d9ad55' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 32h14l5-10 10 20 5-10h14" stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><b>Circuitos Lab</b><small>Eletrónica &amp; Automação</small></div>
+  </div>
+  <div class="top-actions">
+    <button class="btn ghost" id="btnNovo" title="Novo circuito">＋ <span>Novo</span></button>
+    <button class="btn ghost" id="btnAbrir" title="Abrir circuito">📂 <span>Abrir</span></button>
+    <button class="btn ghost" id="btnGuardar" title="Guardar circuito">💾 <span>Guardar</span></button>
+    <button class="chip" id="alunoChip" title="Mudar de aluno">👤 <span id="alunoNome">—</span></button>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="panel left" id="panelPecas">
+    <h2>Peças</h2>
+    <div id="palette"></div>
+    <p class="hint small">Dica: passe o cursor sobre a breadboard para ver que furos estão ligados entre si.</p>
+  </aside>
+
+  <section class="stage">
+    <canvas id="bench"></canvas>
+    <div class="optionsbar" id="optionsbar" hidden></div>
+    <div class="status" id="status">Escolha uma peça à esquerda ou abra uma lição.</div>
+    <div class="toolbar">
+      <div class="seg" id="tools">
+        <button data-tool="select" class="on" title="Selecionar / mover vista">🖐 <span>Selecionar</span></button>
+        <button data-tool="meter" title="Multímetro: clique em dois furos">🔴 <span>Multímetro</span></button>
+        <button data-tool="scope" title="Osciloscópio: clique num furo">〽 <span>Osciloscópio</span></button>
+        <button data-tool="delete" title="Apagar peça">🗑 <span>Apagar</span></button>
+      </div>
+      <div class="seg">
+        <button id="btnVista" title="Mudar vista">🎥</button>
+      </div>
+      <div class="simctl">
+        <span class="simtime" id="simTime">0,00 s</span>
+        <button class="btn gold" id="btnSim">▶ Simular</button>
+        <button class="btn ghost icon" id="btnReset" title="Reiniciar simulação (descarrega condensadores, repõe LEDs queimados)">↺</button>
+      </div>
+    </div>
+    <div class="toast" id="toast" hidden></div>
+  </section>
+
+  <aside class="panel right" id="panelDir">
+    <nav class="tabs" id="tabs">
+      <button data-tab="licoes" class="on">Lições</button>
+      <button data-tab="peca">Peça</button>
+      <button data-tab="instr">Instrumentos</button>
+    </nav>
+    <div class="tab" id="tab-licoes"></div>
+    <div class="tab" id="tab-peca" hidden></div>
+    <div class="tab" id="tab-instr" hidden>
+      <div class="meter">
+        <div class="meter-head"><b>Multímetro</b><span class="small muted">Pontas: <span id="meterPts">—</span></span></div>
+        <div class="lcd"><span id="lcdV">-.--</span><small>V DC</small></div>
+        <div class="lcd sub"><span id="lcdPart">Selecione uma peça para ver a sua corrente</span></div>
+        <button class="btn ghost small" id="btnMeterClear">Limpar pontas</button>
+      </div>
+      <div class="scope">
+        <div class="meter-head"><b>Osciloscópio</b>
+          <select id="scopeWin"><option value="2">2 s</option><option value="5" selected>5 s</option><option value="10">10 s</option></select></div>
+        <canvas id="scopeCanvas" width="600" height="300"></canvas>
+        <div class="small muted" id="scopeLegend">Use a ferramenta 〽 e clique num furo (até 2 canais).</div>
+        <button class="btn ghost small" id="btnScopeClear">Limpar canais</button>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<nav class="mobilenav" id="mobilenav">
+  <button data-sheet="panelPecas">🧩<span>Peças</span></button>
+  <button data-sheet="" class="on">🔬<span>Bancada</span></button>
+  <button data-sheet="panelDir" data-tab="licoes">📘<span>Lições</span></button>
+  <button data-sheet="panelDir" data-tab="instr">📟<span>Instrumentos</span></button>
+</nav>
+
+<div class="modal" id="modal" hidden><div class="modal-card" id="modalCard"></div></div>
+
+<script type="module" src="js/ui.js"></script>
+</body>
+</html>

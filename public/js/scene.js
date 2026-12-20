@@ -551,7 +551,7 @@ export class Bench {
       const cone = mesh(new THREE.ConeGeometry(0.35, 1.6, 18), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.4 })); cone.rotation.x = Math.PI; cone.position.y = 2.2; g.add(cone);
       const rod = cyl(0.18, 0.18, 3, new THREE.MeshStandardMaterial({ color })); rod.position.y = 4.4; g.add(rod);
       if (label) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTex([label], { w: 128, h: 64, bg: color, fg: '#111', size: 36 }), depthTest: false })); sp.scale.set(2, 1, 1); sp.position.y = 6.6; g.add(sp); }
-      g.position.set(h.x, 0, h.z); this.markers.add(g);
+      g.scale.setScalar(0.6); g.position.set(h.x, 0, h.z); this.markers.add(g);
     }
   }
 

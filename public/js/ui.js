@@ -114,13 +114,15 @@ function hint(text) {
 }
 
 function setTool(t) {
+  if (st.tool === 'meter' && t !== 'meter') { st.meter.a = st.meter.b = null; updateMarkers(); }
   st.tool = t; if (t !== 'place') { st.placing = null; renderPalette(); renderOptions(); }
   document.querySelectorAll('#tools button').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   bench.controls.enabled = true; hint();
   if (t === 'scope') showTab('instr');
   refreshInstruments?.();
 }
-document.querySelectorAll('#tools button').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
+document.querySelectorAll('#tools button').forEach(b => b.addEventListener('click', () => setTool(st.tool === b.dataset.tool && b.dataset.tool !== 'select' ? 'select' : b.dataset.tool)));
+$('#dmmFX').onclick = ev => { ev.stopPropagation(); st.meter.a = st.meter.b = null; updateMarkers(); setTool('select'); refreshInstruments(); };
 
 // ------------------------------------------------------------------ interação com a bancada
 let down = null, hoverReq = null;
@@ -224,12 +226,34 @@ function updateMarkers() {
 }
 
 // ------------------------------------------------------------------ alterações e simulação
+const hist = { stack: [], idx: -1, restoring: false };
+function pushHist() {
+  if (hist.restoring) return;
+  const snap = JSON.stringify(st.circuit.serialize());
+  if (snap === hist.stack[hist.idx]) return;
+  hist.stack = hist.stack.slice(0, hist.idx + 1); hist.stack.push(snap);
+  if (hist.stack.length > 100) hist.stack.shift(); hist.idx = hist.stack.length - 1; updateHistUI();
+}
+function restore(json, msg) {
+  const c = Circuit.load(JSON.parse(json));
+  st.circuit.parts = c.parts; st.circuit.layout = c.layout; st.circuit.seq = Math.max(st.circuit.seq, c.seq);
+  hist.restoring = true; if (st.selected && !st.circuit.get(st.selected)) select(null);
+  if (st.running) st.sim = null; changed(); hist.restoring = false; setDirty(true); updateHistUI(); if (msg) hint(msg);
+}
+function undo() { if (hist.idx > 0) { hist.idx--; restore(hist.stack[hist.idx], '↶ Anulado.'); } }
+function redo() { if (hist.idx < hist.stack.length - 1) { hist.idx++; restore(hist.stack[hist.idx], '↷ Refeito.'); } }
+function updateHistUI() { $('#btnUndo').disabled = hist.idx <= 0; $('#btnRedo').disabled = hist.idx >= hist.stack.length - 1; }
+function setDirty(d) { st.dirty = d; const el = $('#projNome'); el.textContent = st.circuito.nome || 'Sem nome'; el.classList.toggle('dirty', d && (st.circuit.parts.length > 0 || !!st.circuito.nome)); }
+$('#btnUndo').onclick = undo; $('#btnRedo').onclick = redo;
+$('#btnLimpar').onclick = () => { if (!st.circuit.parts.length) return; stopSimIfRunning(); if (st.guide) stopGuide(); st.circuit.clear(); select(null); changed(); toast('Breadboard limpa. Carregue em ↶ para anular.'); };
+
 function changed() {
   st.ver++;
   bench.sync(st.circuit.parts); sch.render(st.lastResult, st.selected);
   if (st.running) rebuildSim();
   else applyIdle();
   renderProps(); save(); refreshInstruments(); guideCheck();
+  if (!hist.restoring) { pushHist(); if (!st.loading) setDirty(true); }
 }
 function applyIdle() { bench.applyState(null, st.circuit.parts); }
 function save() { store.set('cl_atual', { ...st.circuit.serialize(), circuito: st.circuito }); }
@@ -340,7 +364,7 @@ function renderProps() {
   box.querySelectorAll('[data-param]').forEach(el => el.addEventListener(el.type === 'range' ? 'input' : 'change', () => {
     const k = el.dataset.param;
     p.params[k] = el.type === 'checkbox' ? el.checked : isNaN(+el.value) ? el.value : +el.value * (+el.dataset.scale || 1);
-    if (el.type === 'range') { el.nextElementSibling.textContent = k === 'pos' ? `${el.value}%` : k === 'temp' ? `${el.value} °C` : `${el.value}%`; bench.sync(st.circuit.parts); refreshLive(); save(); }
+    if (el.type === 'range') { clearTimeout(st.rangeT); st.rangeT = setTimeout(() => { pushHist(); setDirty(true); }, 400); el.nextElementSibling.textContent = k === 'pos' ? `${el.value}%` : k === 'temp' ? `${el.value} °C` : `${el.value}%`; bench.sync(st.circuit.parts); refreshLive(); save(); }
     else changed();
   }));
   $('#pDel').onclick = () => { st.circuit.remove(p.id); select(null); changed(); };
@@ -669,6 +693,10 @@ $('#schPng').onclick = () => {
 
 window.addEventListener('keydown', ev => {
   if (ev.target.matches('input, select, textarea')) return;
+  const mod = ev.ctrlKey || ev.metaKey, k = ev.key.toLowerCase();
+  if (mod && k === 'z' && !ev.shiftKey) { ev.preventDefault(); undo(); return; }
+  if (mod && (k === 'y' || (k === 'z' && ev.shiftKey))) { ev.preventDefault(); redo(); return; }
+  if (mod && k === 's') { ev.preventDefault(); guardar(); return; }
   if (ev.key === 'Escape') { if (st.placing) cancelPlacing(); else setTool('select'); }
   if ((ev.key === 'Delete' || ev.key === 'Backspace') && st.selected) { st.circuit.remove(st.selected); select(null); changed(); }
   if (ev.key.toLowerCase() === 'r' && st.view === 'sch' && st.selected) sch.rotate(st.selected);
@@ -704,36 +732,77 @@ function loginModal() {
 }
 $('#alunoChip').onclick = loginModal;
 
-$('#btnNovo').onclick = () => confirmModal('Novo circuito', 'Limpar a breadboard? (Guarde primeiro se quiser manter o circuito atual.)', () => {
-  stopSimIfRunning(); st.circuit.clear(); st.circuito = { id: null, nome: '' }; select(null); changed();
-});
-$('#btnGuardar').onclick = () => modal(`<h2>Guardar circuito</h2><input type="text" id="mNomeC" placeholder="Nome do circuito" value="${esc(st.circuito.nome)}" maxlength="80">
-  <div class="row"><button class="btn gold" id="mSave">💾 Guardar</button><button class="btn ghost" id="mNo">Cancelar</button></div>`, () => {
-  $('#mNo').onclick = closeModal;
-  $('#mSave').onclick = async () => {
-    const nome = $('#mNomeC').value.trim() || 'Sem nome';
-    const r = await api.guardar(st.aluno, { id: st.circuito.nome === nome ? st.circuito.id : null, nome, dados: st.circuit.serialize() });
-    st.circuito = { id: r.id, nome }; save(); closeModal(); toast(r.local ? 'Guardado neste dispositivo.' : 'Circuito guardado na nuvem.', 'ok');
-  };
-});
-$('#btnAbrir').onclick = async () => {
-  modal('<h2>Abrir circuito</h2><p>A carregar…</p>');
-  const list = await api.listar(st.aluno);
-  modal(`<h2>Abrir circuito</h2>${list.length ? list.map((c, k) => `<div class="list-item" data-k="${k}"><div>${esc(c.nome)}<br><small>${new Date(c.atualizado).toLocaleString('pt-PT')}${c.aluno ? ' · neste dispositivo' : ''}</small></div><button class="btn ghost small" data-del="${k}">🗑</button></div>`).join('') : '<p>Ainda não guardou nenhum circuito.</p>'}
-    <div class="row"><button class="btn ghost" id="mNo">Fechar</button></div>`, () => {
-    $('#mNo').onclick = closeModal;
-    document.querySelectorAll('[data-k]').forEach(el => el.onclick = async ev => {
-      const item = list[+el.dataset.k];
-      if (ev.target.dataset.del) { confirmModal('Apagar', `Apagar «${item.nome}»?`, async () => { await api.apagar(item); $('#btnAbrir').click(); }); return; }
-      const full = await api.abrir(item); if (!full?.dados) { toast('Não foi possível abrir o circuito.', 'erro'); return; }
-      loadCircuit(full.dados, { id: full.id, nome: full.nome }); closeModal(); toast(`«${full.nome}» aberto.`);
-    });
+// ------------------------------------------------------------------ projetos
+$('#btnNovo').onclick = () => {
+  const novo = () => { stopSimIfRunning(); if (st.guide) stopGuide(); st.circuit.clear(); st.circuito = { id: null, nome: '' }; select(null); changed(); setDirty(false); toast('Novo projeto. (↶ recupera o anterior)'); };
+  if (st.dirty && st.circuit.parts.length) confirmModal('Novo projeto', 'O projeto atual tem alterações por guardar. Começar um novo mesmo assim? (Pode recuperá-lo com ↶.)', novo); else novo();
+};
+async function gravar(nome, id) {
+  const r = await api.guardar(st.aluno, { id, nome, dados: st.circuit.serialize() });
+  st.circuito = { id: r.id, nome }; save(); setDirty(false);
+  toast(r.local ? `«${nome}» guardado neste dispositivo.` : `«${nome}» guardado na nuvem.`, 'ok'); return r;
+}
+function guardarComo(sugestao = st.circuito.nome) {
+  modal(`<h2>Guardar projeto</h2><input type="text" id="mNomeC" placeholder="Nome do projeto" value="${esc(sugestao)}" maxlength="80">
+    <div class="row"><button class="btn gold" id="mSave">💾 Guardar</button><button class="btn ghost" id="mNo">Cancelar</button></div>`, () => {
+    $('#mNo').onclick = closeModal; const go = async () => { const nome = $('#mNomeC').value.trim() || 'Sem nome'; closeModal(); await gravar(nome, nome === st.circuito.nome ? st.circuito.id : null); };
+    $('#mSave').onclick = go; $('#mNomeC').onkeydown = e => { if (e.key === 'Enter') go(); }; setTimeout(() => $('#mNomeC').select(), 50);
   });
+}
+function guardar() { if (!st.circuit.parts.length) { toast('A breadboard está vazia.'); return; } if (st.circuito.nome) gravar(st.circuito.nome, st.circuito.id); else guardarComo(); }
+$('#btnGuardar').onclick = guardar;
+
+function exportarFicheiro() {
+  const nome = st.circuito.nome || 'circuito', blob = new Blob([JSON.stringify({ app: 'circuitos-lab', versao: 1, nome, dados: st.circuit.serialize() }, null, 1)], { type: 'application/json' });
+  download(`${baseName()}.json`, URL.createObjectURL(blob)); toast('Ficheiro exportado — pode enviá-lo a um colega ou ao formador.', 'ok');
+}
+$('#fileImport').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const j = JSON.parse(await f.text()); const dados = j.dados || j; if (!Array.isArray(dados.parts)) throw new Error();
+    loadCircuit(dados, { id: null, nome: j.nome || f.name.replace(/\.json$/i, '') }); setDirty(true); toast(`«${j.nome || f.name}» importado. Guarde-o para o ter na sua lista.`, 'ok'); }
+  catch { toast('Ficheiro inválido: não é um projeto do Circuitos Lab.', 'erro'); }
 };
 
+async function projetos() {
+  modal('<h2>📂 Os meus projetos</h2><p>A carregar…</p>');
+  const list = (await api.listar(st.aluno)).sort((a, b) => new Date(b.atualizado) - new Date(a.atualizado));
+  modal(`<h2>📂 Os meus projetos</h2>
+    <div class="proj-actions"><button class="btn gold small" id="pjNovo">＋ Novo</button><button class="btn ghost small" id="pjComo">💾 Guardar como…</button>
+      <button class="btn ghost small" id="pjExp">⬇ Exportar ficheiro</button><button class="btn ghost small" id="pjImp">⬆ Importar ficheiro</button></div>
+    ${list.length ? list.map((c, k) => `<div class="list-item" data-k="${k}"><div>${c.id === st.circuito.id ? '▶ ' : ''}${esc(c.nome)}<br><small>${new Date(c.atualizado).toLocaleString('pt-PT')}${c.aluno ? ' · neste dispositivo' : ' · nuvem'}</small></div>
+      <div class="acts"><button class="btn ghost small" data-act="ren" title="Mudar o nome">✏</button><button class="btn ghost small" data-act="dup" title="Duplicar">⧉</button><button class="btn ghost small" data-act="del" title="Apagar">🗑</button></div></div>`).join('') : '<p>Ainda não guardou nenhum projeto.</p>'}
+    <div class="row"><button class="btn ghost" id="mNo">Fechar</button></div>`, () => {
+    $('#mNo').onclick = closeModal;
+    $('#pjNovo').onclick = () => { closeModal(); $('#btnNovo').click(); };
+    $('#pjComo').onclick = () => guardarComo(st.circuito.nome ? `${st.circuito.nome} (cópia)` : '');
+    $('#pjExp').onclick = exportarFicheiro;
+    $('#pjImp').onclick = () => { closeModal(); $('#fileImport').click(); };
+    document.querySelectorAll('[data-k]').forEach(el => el.onclick = async ev => {
+      const item = list[+el.dataset.k], act = ev.target.closest('[data-act]')?.dataset.act;
+      const full = act === 'del' ? null : await api.abrir(item);
+      if (act !== 'del' && !full?.dados) { toast('Não foi possível abrir o projeto.', 'erro'); return; }
+      if (act === 'del') return confirmModal('Apagar projeto', `Apagar «${item.nome}»? Esta ação não pode ser desfeita.`, async () => { await api.apagar(item); if (item.id === st.circuito.id) { st.circuito = { id: null, nome: '' }; setDirty(true); } projetos(); });
+      if (act === 'dup') { await api.guardar(st.aluno, { id: null, nome: `${item.nome} (cópia)`, dados: full.dados }); toast('Projeto duplicado.', 'ok'); return projetos(); }
+      if (act === 'ren') return modal(`<h2>Mudar o nome</h2><input type="text" id="rnN" value="${esc(item.nome)}" maxlength="80"><div class="row"><button class="btn gold" id="rnOk">Guardar</button><button class="btn ghost" id="rnNo">Cancelar</button></div>`, () => {
+        $('#rnNo').onclick = projetos;
+        $('#rnOk').onclick = async () => { const nome = $('#rnN').value.trim() || item.nome;
+          const r = await api.guardar(st.aluno, { id: item.aluno ? null : item.id, nome, dados: full.dados });
+          if (item.aluno && nome !== item.nome) await api.apagar(item);
+          if (item.id === st.circuito.id) { st.circuito = { id: r.id, nome }; setDirty(st.dirty); save(); }
+          toast('Nome alterado.', 'ok'); projetos(); };
+      });
+      const abrir = () => { loadCircuit(full.dados, { id: full.id, nome: full.nome }); closeModal(); toast(`«${full.nome}» aberto. (↶ volta ao anterior)`); };
+      if (st.dirty && st.circuit.parts.length) confirmModal('Abrir projeto', 'O projeto atual tem alterações por guardar. Abrir mesmo assim? (Pode voltar a ele com ↶.)', abrir); else abrir();
+    });
+  });
+}
+$('#btnAbrir').onclick = projetos;
+
 function loadCircuit(data, meta) {
-  stopSimIfRunning(); st.circuit = Circuit.load(data); sch.setCircuit(st.circuit); st.circuito = meta || { id: null, nome: '' };
-  select(null); changed(); st.schFitted = false;
+  stopSimIfRunning(); if (st.guide) stopGuide();
+  const c = Circuit.load(data); st.circuit.parts = c.parts; st.circuit.layout = c.layout; st.circuit.seq = c.seq;
+  st.circuito = meta || { id: null, nome: '' };
+  st.loading = true; select(null); changed(); st.loading = false; setDirty(false); st.schFitted = false;
 }
 
 // ------------------------------------------------------------------ arranque
@@ -750,5 +819,6 @@ function loadCircuit(data, meta) {
   if (st.aluno) { $('#alunoNome').textContent = st.aluno.turma ? `${st.aluno.nome} · ${st.aluno.turma}` : st.aluno.nome; st.done = await api.progresso(st.aluno); renderLessons(); }
   else if (!ver) loginModal();
   else { st.aluno = { id: 'local:formador', nome: 'Formador', local: true }; $('#alunoNome').textContent = 'Formador'; }
+  pushHist(); setDirty(false); updateHistUI();
   window.__cl = { st, bench, sch }; // para testes
 })();

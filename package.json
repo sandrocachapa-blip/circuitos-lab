@@ -1,0 +1,10 @@
+{
+  "name": "circuitos-lab",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Circuitos Lab — breadboard 3D e simulador para o curso de eletrónica e automação",
+  "scripts": { "test": "node --test tests/*.test.js" },
+  "dependencies": { "@neondatabase/serverless": "^0.10.4" },
+  "engines": { "node": ">=20" }
+}

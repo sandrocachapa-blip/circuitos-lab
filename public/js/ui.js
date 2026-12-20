@@ -492,11 +492,12 @@ async function checkLesson(L, out) {
   await new Promise(r => setTimeout(r, 30));
   let res; try { res = L.verificar(st.circuit); } catch (e) { res = { ok: false, msg: `Não foi possível simular: ${e.message}` }; }
   out.innerHTML = `<div class="result ${res.ok ? 'ok' : 'no'}">${res.ok ? '🎉 ' : '🔍 '}${esc(res.msg)}</div>`;
-  if (res.ok) await marcar(L.id);
+  api.tentativa(st.aluno, L.id, res.ok, null);
+  if (res.ok) await marcar(L.id, null, true);
   return res;
 }
-async function marcar(id) {
-  if (st.done.has(id)) return; st.done.add(id); await api.concluir(st.aluno, id);
+async function marcar(id, nota = null, registado = false) {
+  if (st.done.has(id)) return; st.done.add(id); await api.concluir(st.aluno, id, nota, registado);
   toast('Etapa concluída! O progresso foi guardado.', 'ok'); setTimeout(renderLessons, 1200);
 }
 
@@ -586,7 +587,9 @@ function quiz(P) {
       if ($('#qAgain')) $('#qAgain').onclick = () => { ans.fill(null); draw(false); };
       if ($('#qSend')) $('#qSend').onclick = async () => {
         if (ans.some(a => a === null)) { toast('Responda a todas as perguntas.', 'erro'); return; }
-        draw(true); if (nota >= 75 || P.quiz.filter((q, k) => ans[k] === q.c).length / P.quiz.length >= 0.75) await marcar(`q-${P.id}`);
+        draw(true); const n = Math.round(100 * P.quiz.filter((q, k) => ans[k] === q.c).length / P.quiz.length);
+        api.tentativa(st.aluno, `q-${P.id}`, n >= 75, n);
+        if (n >= 75) { if (st.done.has(`q-${P.id}`)) await api.concluir(st.aluno, `q-${P.id}`, n, true); await marcar(`q-${P.id}`, n, true); }
       };
     });
   };
@@ -685,12 +688,14 @@ function confirmModal(title, text, ok) {
 function loginModal() {
   modal(`<h2>Bem-vindo ao Circuitos Lab ⚡</h2><p>Escreva o seu nome para guardar os circuitos e o progresso nas lições.</p>
     <input type="text" id="mNome" placeholder="Nome do aluno" value="${esc(st.aluno?.nome || '')}" maxlength="60" autocomplete="name">
-    <button class="btn gold" id="mEntrar" style="width:100%">Entrar</button>`, () => {
+    <input type="text" id="mTurma" placeholder="Turma (ex.: ELET-2027-A) — opcional" value="${esc(st.aluno?.turma || '')}" maxlength="40" style="text-transform:uppercase">
+    <button class="btn gold" id="mEntrar" style="width:100%">Entrar</button>
+    <p class="small" style="text-align:center;margin:14px 0 0"><a href="/formador.html" style="color:var(--gold)">Sou formador → Painel do formador</a></p>`, () => {
     const go = async () => {
       const nome = $('#mNome').value.trim(); if (nome.length < 2) { $('#mNome').focus(); return; }
       $('#mEntrar').textContent = 'A entrar…';
-      st.aluno = await api.entrar(nome); store.set('cl_aluno', st.aluno);
-      $('#alunoNome').textContent = st.aluno.nome; st.done = await api.progresso(st.aluno); renderLessons(); closeModal();
+      st.aluno = await api.entrar(nome, $('#mTurma').value.trim()); store.set('cl_aluno', st.aluno);
+      $('#alunoNome').textContent = st.aluno.turma ? `${st.aluno.nome} · ${st.aluno.turma}` : st.aluno.nome; st.done = await api.progresso(st.aluno); renderLessons(); closeModal();
       if (st.aluno.local) toast('Sem ligação ao servidor: o progresso fica guardado neste dispositivo.');
       else toast(`Olá, ${st.aluno.nome}! Escolha uma lição para começar.`, 'ok');
     };
@@ -734,10 +739,16 @@ function loadCircuit(data, meta) {
 // ------------------------------------------------------------------ arranque
 (async function init() {
   renderPalette(); renderOptions(); renderProps(); renderLessons(); updateMarkers(); drawScope(); refreshInstruments();
+  const ver = new URLSearchParams(location.search).get('ver');
   const saved = store.get('cl_atual', null);
-  if (saved?.parts?.length) loadCircuit(saved, saved.circuito); else { bench.sync([]); sch.render(); }
+  if (ver) {
+    const c = await api.abrir({ id: ver });
+    if (c?.dados) { loadCircuit(c.dados, { id: null, nome: `${c.nome} (cópia)` }); toast(`A ver o circuito «${c.nome}» de um aluno. As alterações não mudam o original.`); }
+    else toast('Não foi possível abrir o circuito.', 'erro');
+  } else if (saved?.parts?.length) loadCircuit(saved, saved.circuito); else { bench.sync([]); sch.render(); }
   st.aluno = store.get('cl_aluno', null);
-  if (st.aluno) { $('#alunoNome').textContent = st.aluno.nome; st.done = await api.progresso(st.aluno); renderLessons(); }
-  else loginModal();
+  if (st.aluno) { $('#alunoNome').textContent = st.aluno.turma ? `${st.aluno.nome} · ${st.aluno.turma}` : st.aluno.nome; st.done = await api.progresso(st.aluno); renderLessons(); }
+  else if (!ver) loginModal();
+  else { st.aluno = { id: 'local:formador', nome: 'Formador', local: true }; $('#alunoNome').textContent = 'Formador'; }
   window.__cl = { st, bench, sch }; // para testes
 })();

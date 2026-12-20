@@ -2,7 +2,7 @@
 import { Bench } from './scene.js';
 import { Circuit } from './circuit.js';
 import { PARTS, PIN_NOMES, R_VALORES, C_VALORES, CC_VALORES, JUMPER_CORES, fmtR, fmtC, autoPins, ldrR, ntcR, resistorBands } from './parts.js';
-import { netOf, holesInNet, describeNet, hole } from './board.js';
+import { netOf, holesInNet, describeNet, hole, holeAt } from './board.js';
 import { Simulator, LED_CORES } from './sim.js';
 import { LESSONS, SOLUCOES } from './lessons.js';
 import { Schematic, pinoutSVG } from './schematic.js';
@@ -105,7 +105,7 @@ function hint(text) {
     if (def.modo === 'dip') return hint('Clique num furo da linha e — o pino 1 fica aí e o integrado fica a cavalo do canal central.');
     return hint(`Clique no furo do 1.º pino (${nomes?.[0]}); a peça ocupa ${def.modo.slice(5)} furos seguidos.`);
   }
-  const t = { select: 'Clique numa peça para a ver. Arraste para rodar a vista; dois dedos/roda para zoom.', meter: 'Multímetro: clique no furo da ponta vermelha e depois no da ponta preta.', scope: 'Osciloscópio: clique num furo para medir a tensão ao longo do tempo.', delete: 'Clique numa peça para a apagar.' }[st.tool];
+  const t = { select: 'Toque numa peça para a ver; arraste-a para a mudar de sítio (ou arraste a ponta de um fio). Arraste o fundo para rodar a vista.', meter: 'Multímetro: clique no furo da ponta vermelha e depois no da ponta preta.', scope: 'Osciloscópio: clique num furo para medir a tensão ao longo do tempo.', delete: 'Clique numa peça para a apagar.' }[st.tool];
   hint(st.running && st.tool === 'select' ? 'A simular… clique nos botões e interruptores para os acionar.' : t);
 }
 
@@ -120,20 +120,53 @@ document.querySelectorAll('#tools button').forEach(b => b.addEventListener('clic
 // ------------------------------------------------------------------ interação com a bancada
 let down = null, hoverReq = null;
 const canvas = $('#bench');
+const ORDER = ['tp', 'tn', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'bn', 'bp'];
+function shiftedPins(d, to) {
+  const part = st.circuit.get(d.id), def = PARTS[part.tipo];
+  if (d.end >= 0) { const pins = [...d.startPins]; pins[d.end] = to; return pins; }
+  const a = hole(d.from), b = hole(to); const dc = b.col - a.col;
+  const dr = def.modo === 'dip' ? 0 : ORDER.indexOf(b.row) - ORDER.indexOf(a.row);
+  return d.startPins.map(h => { const x = hole(h); const r = ORDER[ORDER.indexOf(x.row) + dr]; return r ? holeAt(r, x.col + dc)?.id ?? null : null; });
+}
 canvas.addEventListener('pointerdown', ev => {
   down = { x: ev.clientX, y: ev.clientY, t: performance.now() };
-  if (st.running && st.tool === 'select') {
-    const { partId } = bench.pick(ev); const p = partId && st.circuit.get(partId);
-    if (p?.tipo === 'botao') { p.params.fechado = true; st.pressing = p; bench.controls.enabled = false; refreshLive(); }
+  if (st.tool !== 'select') return;
+  const { partId, hole: h, point } = bench.pick(ev); const p = partId && st.circuit.get(partId);
+  if (st.running && p?.tipo === 'botao') { p.params.fechado = true; st.pressing = p; bench.controls.enabled = false; refreshLive(); return; }
+  if (p && p.tipo !== 'fonte' && h) {
+    let end = -1;
+    if (PARTS[p.tipo].modo === 'dois' && point) { // agarrou perto de uma ponta? então move só essa ponta
+      const dd = p.pins.map(id => Math.hypot(hole(id).x - point.x, hole(id).z - point.z));
+      const k = dd[0] < dd[1] ? 0 : 1; if (dd[k] < 1.3 && Math.hypot(hole(p.pins[0]).x - hole(p.pins[1]).x, hole(p.pins[0]).z - hole(p.pins[1]).z) > 2.5) end = k;
+    }
+    st.drag = { id: p.id, from: h, startPins: [...p.pins], end, started: false, last: null };
+    bench.controls.enabled = false;
   }
 });
 window.addEventListener('pointerup', ev => {
+  if (st.drag) {
+    const d = st.drag; st.drag = null; bench.controls.enabled = true;
+    if (d.started) { down = null; bench.highlight(); changed(); select(d.id, false); hint(d.erro ? d.erro : 'Peça movida.'); return; }
+  }
   if (st.pressing) { st.pressing.params.fechado = false; st.pressing = null; bench.controls.enabled = true; refreshLive(); down = null; return; }
   if (!down || ev.target !== canvas) { down = null; return; }
   const moved = Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 7; down = null;
   if (!moved) onClick(bench.pick(ev));
 });
 canvas.addEventListener('pointermove', ev => {
+  const d = st.drag;
+  if (d) {
+    if (!d.started && down && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 7) { d.started = true; hint(d.end >= 0 ? 'A mover a ponta… largue no furo pretendido.' : 'A mover a peça… largue no sítio pretendido.'); }
+    if (d.started) {
+      const { hole: h } = bench.pick(ev); if (!h || h === d.last) return; d.last = h;
+      const pins = shiftedPins(d, h);
+      const erro = pins.every(Boolean) ? st.circuit.move(d.id, pins) : 'A peça não cabe nessa posição.';
+      d.erro = erro;
+      if (!erro) { bench.sync(st.circuit.parts); bench.select(d.id); bench.highlight(pins, h); }
+      else bench.highlight([], h);
+      return;
+    }
+  }
   if (hoverReq) return;
   hoverReq = requestAnimationFrame(() => { hoverReq = null; onHover(bench.pick(ev)); });
 });

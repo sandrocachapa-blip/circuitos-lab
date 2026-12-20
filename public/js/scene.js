@@ -505,7 +505,7 @@ export class Bench {
     const partId = hits[0]?.object.userData.partId || null;
     const t = this.ray.intersectObject(this.top)[0];
     const h = t ? nearestHole(t.point.x, t.point.z) : null;
-    return { partId, hole: h?.id || null };
+    return { partId, hole: h?.id || null, point: hits[0]?.point || null };
   }
 
   highlight(holeIds = [], cursorHole = null) {

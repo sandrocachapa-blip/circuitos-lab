@@ -33,6 +33,18 @@ export class Circuit {
     return { ok: true, part };
   }
 
+  /** Muda os furos de uma peça já colocada. Devolve mensagem de erro ou null (e aplica a mudança). */
+  move(id, pins) {
+    const part = this.get(id); if (!part) return 'Peça inexistente.';
+    if (!pins || pins.some(h => !hole(h))) return 'A peça não cabe nessa posição.';
+    if (new Set(pins).size !== pins.length) return 'Os terminais têm de ficar em furos diferentes.';
+    if (PARTS[part.tipo].modo !== 'dois' && part.tipo !== 'fonte' && pins.some(h => hole(h).rail)) return 'Esta peça não pode ficar nas calhas.';
+    const occ = this.occupied(); const o = pins.find(h => occ.has(h) && occ.get(h) !== id);
+    if (o) return `O furo ${o.toUpperCase()} já está ocupado.`;
+    if (PARTS[part.tipo].modo === 'dois' && part.tipo !== 'jumper' && netOf(pins[0]) === netOf(pins[1])) return 'Os dois terminais ficariam em curto na mesma fila.';
+    part.pins = [...pins]; return null;
+  }
+
   remove(id) { this.parts = this.parts.filter(p => p.id !== id); }
   get(id) { return this.parts.find(p => p.id === id); }
   partAt(holeId) { return this.parts.find(p => p.pins.includes(holeId)); }

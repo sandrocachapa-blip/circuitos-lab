@@ -87,3 +87,15 @@ for (const lesson of LESSONS) {
     assert.equal(v.ok, true, v.msg);
   });
 }
+
+test('mover peça: desloca, rejeita furo ocupado e mantém a original', () => {
+  const c = new Circuit();
+  const r = c.add({ tipo: 'resistencia', pins: ['a10', 'a14'] }).part;
+  c.add({ tipo: 'led', pins: ['b20', 'b24'] });
+  assert.equal(c.move(r.id, ['c11', 'c15']), null);
+  assert.deepEqual(r.pins, ['c11', 'c15']);
+  assert.match(c.move(r.id, ['b20', 'b30']), /ocupado/);
+  assert.deepEqual(r.pins, ['c11', 'c15']);
+  const ic = c.add({ tipo: 'ne555', pins: autoPins('ne555', 'e40') }).part;
+  assert.match(c.move(ic.id, ic.pins.map(h => h.replace(/^e/, 'tp'))), /calhas/);
+});

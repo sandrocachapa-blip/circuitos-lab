@@ -1,5 +1,5 @@
 // Pacotes de treino: módulos do curso, passos guiados gerados das soluções e questionários.
-import { PARTS, PIN_NOMES, fmtR, fmtC, autoPins } from './parts.js';
+import { PARTS, PIN_NOMES, fmtR, fmtC, autoPins, isBateria } from './parts.js';
 import { hole } from './board.js';
 import { SOLUCOES, LESSONS } from './lessons.js';
 import { Circuit } from './circuit.js';
@@ -109,7 +109,7 @@ export function descreverPasso(tipo, pins, params) {
     case 'led': return { texto: `Coloque o LED ${p.cor}: ânodo (perna comprida) em ${A} e cátodo em ${B}.`, dica: 'Se o LED ficar ao contrário não acende — mas também não se estraga.' };
     case 'eletrolitico': return { texto: `Coloque o condensador de ${fmtC(p.c)}: perna + em ${A} e perna − (faixa) em ${B}.`, dica: 'O eletrolítico tem polaridade: a faixa clara marca o lado −.' };
     case 'diodo': return { texto: `Coloque o díodo 1N4007: ânodo em ${A} e cátodo (faixa) em ${B}.`, dica: 'A faixa prateada indica o cátodo — o lado para onde a corrente sai.' };
-    case 'pilha9v': case 'pilhasAA': return { texto: `Ligue a ${tipo === 'pilha9v' ? 'pilha de 9V' : 'caixa de 2 pilhas AA (3V)'}: fio vermelho (+) em ${A} e fio preto (−) em ${B}.`, dica: 'A pilha substitui a fonte. Nunca ligue o + diretamente ao −!' };
+    case 'pilha9v': case 'pilhasAA': case 'pilha1AA': case 'cr2032': case 'liion': case 'pilhas3AA': case 'usb5v': case 'pilhas4AA': case 'bat12v': return { texto: `Ligue a ${tipo === 'pilha9v' ? 'pilha de 9V' : tipo === 'pilhasAA' ? 'caixa de 2 pilhas AA (3V)' : def.nome}: fio vermelho (+) em ${A} e fio preto (−) em ${B}.`, dica: 'A pilha substitui a fonte. Nunca ligue o + diretamente ao −!' };
     case 'motor': return { texto: `Ligue o motor DC entre ${A} e ${B}.`, dica: def.info };
     case 'interruptor': return { texto: `Coloque o interruptor entre ${A} e ${B}${p.fechado ? ' e deixe-o LIGADO' : ''}.`, dica: def.info };
     case 'buzzer_a': case 'buzzer_p': return { texto: `Coloque o ${def.nome.toLowerCase()}: perna + (comprida) em ${A} e perna − em ${B}.`, dica: def.info };
@@ -124,7 +124,7 @@ export function descreverPasso(tipo, pins, params) {
 /** Passos guiados de uma lição (fonte + peças da solução + simular + verificar). */
 export function passosDaLicao(licaoId) {
   const sol = SOLUCOES[licaoId]; if (!sol) return [];
-  const semFonte = sol.some(([t]) => t === 'pilha9v' || t === 'pilhasAA');
+  const semFonte = sol.some(([t]) => isBateria(t));
   const passos = [...(semFonte ? [] : [{ tipo: 'fonte', pins: autoPins('fonte'), params: {} }]),
     ...sol.map(([tipo, pins, params = {}]) => ({ tipo, pins: typeof pins === 'string' ? autoPins(tipo, pins) : pins, params }))];
   // passos de medição com o multímetro

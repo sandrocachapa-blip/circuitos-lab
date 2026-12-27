@@ -1,6 +1,6 @@
 // Circuitos Lab — esquema elétrico gerado a partir da breadboard (SVG), com símbolos arrastáveis.
 import { hole } from './board.js';
-import { PARTS, PIN_NOMES, fmtR, fmtC } from './parts.js';
+import { PARTS, PIN_NOMES, fmtR, fmtC, isBateria, BATERIAS } from './parts.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const INK = '#e9e6de', WIRE = '#d9ad55', GRID = 20;
@@ -44,8 +44,8 @@ function symbol(part) {
     case 'interruptor': return { pins: two, svg: `<line x1="-30" y1="0" x2="-14" y2="0"/><line x1="14" y1="0" x2="30" y2="0"/><circle cx="-14" cy="0" r="2.5"/><circle cx="14" cy="0" r="2.5"/><line x1="-14" y1="0" x2="14" y2="${p.fechado ? -2 : -14}"/>`, label: 'Interruptor' };
     case 'buzzer_a': case 'buzzer_p': return { pins: two, svg: `${L}<rect x="-15" y="-9" width="10" height="18" fill="none"/><path d="M-5,-9 L12,-18 L12,18 L-5,9" fill="none"/>${part.tipo === 'buzzer_a' ? '<text x="-24" y="-8" class="sym-lb">+</text>' : ''}`, label: part.tipo === 'buzzer_a' ? 'Buzzer ativo' : 'Buzzer passivo' };
     case 'motor': return { pins: two, svg: `${L}<circle r="15" fill="none"/><text x="0" y="6" text-anchor="middle" class="sym-ic">M</text>`, label: 'Motor DC' };
-    case 'pilha9v': case 'pilhasAA': case 'fonte': {
-      const v = part.tipo === 'fonte' ? `${p.vTop}V` : part.tipo === 'pilha9v' ? '9V' : '3V';
+    case 'pilha9v': case 'pilhasAA': case 'pilha1AA': case 'cr2032': case 'liion': case 'pilhas3AA': case 'usb5v': case 'pilhas4AA': case 'bat12v': case 'fonte': {
+      const v = part.tipo === 'fonte' ? `${p.vTop}V` : `${String(BATERIAS[part.tipo].v).replace('.', ',')}V`;
       return { pins: [{ x: 0, y: -30 }, { x: 0, y: 30 }], svg: `<line x1="0" y1="-30" x2="0" y2="-6"/><line x1="0" y1="6" x2="0" y2="30"/><line x1="-16" y1="-6" x2="16" y2="-6"/><line x1="-9" y1="0" x2="9" y2="0" stroke-width="4"/><line x1="-16" y1="6" x2="16" y2="6"/><line x1="-9" y1="12" x2="9" y2="12" stroke-width="4"/><text x="10" y="-12" class="sym-lb">+</text>`, label: part.tipo === 'fonte' ? `HW-131 ${v}` : `Pilha ${v}`, power: true };
     }
     case 'npn': return { pins: [{ x: 10, y: 30 }, { x: -30, y: 0 }, { x: 10, y: -30 }], svg: `<circle cx="2" cy="0" r="19" fill="none"/><line x1="-30" y1="0" x2="-8" y2="0"/><line x1="-8" y1="-12" x2="-8" y2="12" stroke-width="3"/><path d="M-8,-5 L10,-17 L10,-30 M-8,5 L10,17 L10,30" fill="none"/><path d="M2,15 L10,17 L5,10" fill="none"/>`, label: 'PN2222' };
@@ -126,7 +126,7 @@ export class Schematic {
     const vcc = new Map(), gnd = new Set();
     for (const p of c.parts) {
       if (p.tipo === 'fonte') { vcc.set(net(p.pins[0]), `+${p.params.vTop}V`); vcc.set(net(p.pins[3]), `+${p.params.vBot}V`); gnd.add(net(p.pins[1])); }
-      if (p.tipo === 'pilha9v' || p.tipo === 'pilhasAA') { vcc.set(net(p.pins[0]), p.tipo === 'pilha9v' ? '+9V' : '+3V'); gnd.add(net(p.pins[1])); }
+      if (isBateria(p.tipo)) { vcc.set(net(p.pins[0]), `+${String(BATERIAS[p.tipo].v).replace('.', ',')}V`); gnd.add(net(p.pins[1])); }
     }
     const pinsByNet = new Map(); let body = '';
     for (const p of c.parts) {
@@ -186,7 +186,7 @@ const tip = q => { const L = Math.hypot(q.dx, q.dy) || 1; return { x: q.x + q.dx
 function powerFlag(q, txt) { return `<g class="pwr"><line x1="${q.x}" y1="${q.y}" x2="${q.x}" y2="${q.y - 14}"/><line x1="${q.x - 10}" y1="${q.y - 14}" x2="${q.x + 10}" y2="${q.y - 14}"/><text x="${q.x}" y="${q.y - 20}" text-anchor="middle">${esc(txt)}</text></g>`; }
 function groundFlag(q) { return `<g class="gnd"><line x1="${q.x}" y1="${q.y}" x2="${q.x}" y2="${q.y + 12}"/><line x1="${q.x - 12}" y1="${q.y + 12}" x2="${q.x + 12}" y2="${q.y + 12}"/><line x1="${q.x - 7}" y1="${q.y + 17}" x2="${q.x + 7}" y2="${q.y + 17}"/><line x1="${q.x - 2}" y1="${q.y + 22}" x2="${q.x + 2}" y2="${q.y + 22}"/></g>`; }
 function netVoltage(result, n) { return result?.nodeV?.[n]; }
-const REF = { resistencia: 'R', ldr: 'LDR', ntc: 'TH', pot: 'RV', led: 'D', diodo: 'D', eletrolitico: 'C', ceramico: 'C', botao: 'S', interruptor: 'SW', buzzer_a: 'BZ', buzzer_p: 'BZ', motor: 'M', pilha9v: 'BT', pilhasAA: 'BT', fonte: 'PS', npn: 'Q', rgb: 'D', rele: 'K', ne555: 'U', hc595: 'U', cd4017: 'U', hc74: 'U', cd4511: 'U', lm358: 'U', uln2003: 'U', l7805: 'U', hc02: 'U', hc10: 'U', hc11: 'U', hc27: 'U', hc14: 'U', cd4011: 'U', cd4001: 'U', cd4081: 'U', cd4071: 'U', cd4070: 'U', cd4069: 'U', hc08: 'U', hc32: 'U', hc04: 'U', hc00: 'U', hc86: 'U', hc20: 'U', hc21: 'U', hc30: 'U', hc7266: 'U', hc07: 'U', hc90: 'U', hc93: 'U', hc107: 'U', hc164: 'U', hc138: 'U', hc47: 'U', opto: 'U', display7: 'DS' };
+const REF = { resistencia: 'R', ldr: 'LDR', ntc: 'TH', pot: 'RV', led: 'D', diodo: 'D', eletrolitico: 'C', ceramico: 'C', botao: 'S', interruptor: 'SW', buzzer_a: 'BZ', buzzer_p: 'BZ', motor: 'M', pilha9v: 'BT', pilhasAA: 'BT', pilha1AA: 'BT', cr2032: 'BT', liion: 'BT', pilhas3AA: 'BT', usb5v: 'J', pilhas4AA: 'BT', bat12v: 'BT', fonte: 'PS', npn: 'Q', rgb: 'D', rele: 'K', ne555: 'U', hc595: 'U', cd4017: 'U', hc74: 'U', cd4511: 'U', lm358: 'U', uln2003: 'U', l7805: 'U', hc02: 'U', hc10: 'U', hc11: 'U', hc27: 'U', hc14: 'U', cd4011: 'U', cd4001: 'U', cd4081: 'U', cd4071: 'U', cd4070: 'U', cd4069: 'U', hc08: 'U', hc32: 'U', hc04: 'U', hc00: 'U', hc86: 'U', hc20: 'U', hc21: 'U', hc30: 'U', hc7266: 'U', hc07: 'U', hc90: 'U', hc93: 'U', hc107: 'U', hc164: 'U', hc138: 'U', hc47: 'U', opto: 'U', display7: 'DS' };
 function refOf(p) { return `${REF[p.tipo] || 'X'}${p.id.split('-').pop()}`; }
 
 export const SCH_CSS = `

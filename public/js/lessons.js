@@ -1,6 +1,7 @@
 // Lições guiadas do curso e respetivas verificações automáticas.
 import { Simulator } from './sim.js';
 import { medirResistencia } from './instruments.js';
+import { isBateria } from './parts.js';
 
 /** Simula uma cópia do circuito e recolhe o histórico dos LEDs. */
 export function analisar(circuit, { tEnd = 0.2, dt = 2e-3, override = {} } = {}) {
@@ -94,7 +95,7 @@ function logicaBotoes(c, fn, nome, precisa) {
 }
 
 const tem = (c, tipo, n = 1) => c.parts.filter(p => p.tipo === tipo).length >= n;
-const temFonte = c => c.parts.some(p => (p.tipo === 'fonte' && p.params.ligado) || p.tipo === 'pilha9v' || p.tipo === 'pilhasAA');
+const temFonte = c => c.parts.some(p => (p.tipo === 'fonte' && p.params.ligado) || isBateria(p.tipo));
 const falta = (msg) => ({ ok: false, msg });
 const estadoLeds = (a, e) => a.leds.filter(id => a.final.parts[id].estado === e);
 

@@ -1,6 +1,6 @@
 // Modelo do circuito montado na breadboard: peças, furos ocupados e geração da netlist.
 import { hole, netOf } from './board.js';
-import { PARTS, toElements } from './parts.js';
+import { PARTS, toElements, isBateria } from './parts.js';
 
 export class Circuit {
   constructor() { this.parts = []; this.seq = 1; this.layout = {}; }
@@ -72,7 +72,7 @@ export class Circuit {
       elements.push(...toElements(p, k => net(part.pins[k])));
     }
     const fonte = this.parts.find(p => p.tipo === 'fonte');
-    const pilha = this.parts.find(p => p.tipo === 'pilha9v' || p.tipo === 'pilhasAA');
+    const pilha = this.parts.find(p => isBateria(p.tipo));
     const ground = fonte ? net(fonte.pins[1]) : pilha ? net(pilha.pins[1]) : (elements[0]?.nodes[0] ?? '0');
     return { ground, elements };
   }

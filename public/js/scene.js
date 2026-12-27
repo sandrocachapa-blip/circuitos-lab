@@ -324,6 +324,33 @@ export function buildPart(part) {
         [-1.2, 1.2].forEach((z, k) => { const cell = cyl(1.0, 1.0, 7.0, matOf(k ? '#c83a20' : '#2b2b2f')); cell.rotation.z = Math.PI / 2; cell.position.set(0, 1.5, z); b.add(cell); });
         return b;
       }, [() => V(4.0, 1.2, -1.2), () => V(4.0, 1.2, 1.2)]); break;
+    case 'pilha1AA': case 'liion':
+      g = offboard(part, () => { const b = new THREE.Group(); const liion = part.tipo === 'liion';
+        const cell = cyl(1.0, 1.0, liion ? 6.5 : 5.0, matOf(liion ? '#2a6fd6' : '#c83a20')); cell.rotation.z = Math.PI / 2; cell.position.y = 1.05; b.add(cell);
+        const tip = cyl(0.35, 0.35, 0.3, M.metal); tip.rotation.z = Math.PI / 2; tip.position.set(liion ? 3.4 : 2.65, 1.05, 0); b.add(tip);
+        const lab = topLabel(liion ? '18650 3,7V' : 'AA 1,5V', liion ? 5 : 3.8, 1.2, { bg: liion ? '#2a6fd6' : '#c83a20', fg: '#fff', size: 60 }); lab.position.set(0, 2.07, 0); b.add(lab); return b;
+      }, [() => V((part.tipo === 'liion') ? 3.5 : 2.8, 1.05, 0), () => V((part.tipo === 'liion') ? -3.4 : -2.6, 1.05, 0)]); break;
+    case 'cr2032':
+      g = offboard(part, () => { const b = new THREE.Group(); const coin = cyl(2.0, 2.0, 0.32, M.metal, 40); coin.position.y = 0.3; b.add(coin);
+        const lab = topLabel('CR2032 3V', 3.0, 1.0, { bg: '#c9ccd2', fg: '#222', size: 60 }); lab.position.set(0, 0.47, 0); b.add(lab); return b;
+      }, [() => V(0, 0.5, -0.6), () => V(0, 0.1, 0.6)]); break;
+    case 'pilhas3AA': case 'pilhas4AA': {
+      const n = part.tipo === 'pilhas3AA' ? 3 : 4;
+      g = offboard(part, () => { const b = new THREE.Group(); const h = box(8.0, 1.2, n * 2.4 + 0.4, M.black); h.position.y = 0.6; b.add(h);
+        for (let k = 0; k < n; k++) { const z = (k - (n - 1) / 2) * 2.4; const cell = cyl(1.0, 1.0, 7.0, matOf(k % 2 ? '#c83a20' : '#2b2b2f')); cell.rotation.z = Math.PI / 2; cell.position.set(0, 1.5, z); b.add(cell); }
+        return b; }, [() => V(4.0, 1.2, -(n - 1) * 1.2), () => V(4.0, 1.2, (n - 1) * 1.2)]); break;
+    }
+    case 'usb5v':
+      g = offboard(part, () => { const b = new THREE.Group(); const pcb = box(5.0, 0.3, 3.4, matOf('#1f5fbf')); pcb.position.y = 0.35; b.add(pcb);
+        const usb = box(1.9, 0.9, 2.2, M.metal); usb.position.set(-1.2, 0.95, 0); b.add(usb);
+        const lab = topLabel('USB 5V', 2.4, 1.2, { bg: '#1f5fbf', fg: '#fff', size: 70 }); lab.position.set(1.2, 0.52, 0); b.add(lab);
+        const led = cyl(0.2, 0.2, 0.2, new THREE.MeshStandardMaterial({ color: 0xff3020, emissive: 0xff3020, emissiveIntensity: 1 })); led.position.set(1.2, 0.6, 1.2); b.add(led); return b;
+      }, [() => V(2.4, 0.5, -0.6), () => V(2.4, 0.5, 0.6)]); break;
+    case 'bat12v':
+      g = offboard(part, () => { const b = new THREE.Group(); const c = box(9.0, 5.0, 5.0, matOf('#1d1d20')); c.position.y = 2.5; b.add(c);
+        const lab = topLabel('12V  7Ah', 8.4, 4.4, { bg: '#2a2a2e', fg: '#f3c35a', size: 90, sub: 'Bateria selada' }); lab.position.set(0, 5.01, 0); b.add(lab);
+        const tp = box(0.9, 0.6, 0.9, matOf('#d8322a')); tp.position.set(3.6, 5.3, -1.6); b.add(tp); const tn = box(0.9, 0.6, 0.9, M.black); tn.position.set(3.6, 5.3, 1.6); b.add(tn); return b;
+      }, [() => V(3.6, 5.6, -1.6), () => V(3.6, 5.6, 1.6)]); break;
     case 'motor':
       g = offboard(part, () => {
         const b = new THREE.Group(); const c = cyl(1.9, 1.9, 4.8, M.metal, 32); c.rotation.z = Math.PI / 2; c.position.y = 1.9; b.add(c);

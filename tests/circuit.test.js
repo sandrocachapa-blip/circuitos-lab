@@ -110,3 +110,18 @@ test('ponta de fio levantada desliga a ligação', async () => {
   const s = Circuit.load(JSON.parse(JSON.stringify({ parts: [{ ...j, params: { soltas: [true, false] } }] })));
   const n2 = s.resolver(); assert.notEqual(n2('b10'), n2('b20'));
 });
+
+test('todas as pilhas/baterias alimentam um LED com 220Ω (exceto 1,5V, que não chega)', async () => {
+  const { BATERIAS } = await import('../public/js/parts.js');
+  const { Simulator } = await import('../public/js/sim.js');
+  for (const tipo of Object.keys(BATERIAS)) {
+    const c = new Circuit();
+    assert.ok(c.add({ tipo, pins: ['a40', 'a45'], params: {} }).ok, tipo);
+    c.add({ tipo: 'resistencia', pins: ['b40', 'b48'], params: { r: tipo === 'bat12v' ? 1000 : 220 } });
+    c.add({ tipo: 'led', pins: ['c48', 'c52'], params: { cor: 'vermelho' } });
+    c.add({ tipo: 'jumper', pins: ['d52', 'c45'], params: { cor: 'preto' } });
+    const r = new Simulator(c.toNetlist()).run(0.02);
+    const led = r.parts[c.parts.find(p => p.tipo === 'led').id];
+    if (tipo === 'pilha1AA') assert.equal(led.estado, 'apagado', tipo); else assert.equal(led.estado, 'aceso', `${tipo}: ${JSON.stringify(led)}`);
+  }
+});

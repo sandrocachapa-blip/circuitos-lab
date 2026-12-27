@@ -1,13 +1,14 @@
 // Circuitos Lab — interface: montagem, simulação ao vivo, instrumentos, lições, esquema e alunos.
 import { Bench } from './scene.js';
 import { Circuit } from './circuit.js';
-import { PARTS, PIN_NOMES, R_VALORES, C_VALORES, CC_VALORES, JUMPER_CORES, fmtR, fmtC, autoPins, ldrR, ntcR, resistorBands } from './parts.js';
+import { PARTS, PIN_NOMES, R_VALORES, C_VALORES, CC_VALORES, JUMPER_CORES, fmtR, fmtC, autoPins, ldrR, ntcR, resistorBands, isBateria, BATERIAS } from './parts.js';
 import { netOf, holesInNet, describeNet, hole, holeAt } from './board.js';
 import { Simulator, LED_CORES } from './sim.js';
 import { LESSONS, SOLUCOES, tabelaVerdade } from './lessons.js';
 import { medirResistencia, fmtOhm } from './instruments.js';
 import { CORES, valorDasFaixas, faixasDoValor, fmtValor, resistorSVG } from './colorcode.js';
 import { Schematic, pinoutSVG } from './schematic.js';
+import { ajuda } from './diagnostico.js';
 import { api, store, setSessao } from './api.js';
 import { PACOTES, passosDaLicao, verificarPasso, material, pacoteDaLicao } from './packages.js';
 
@@ -53,6 +54,12 @@ function icon(tipo) {
     case 'buzzer_a': case 'buzzer_p': return svg(`<circle cx="20" cy="14" r="10" fill="#18181a"/><circle cx="20" cy="14" r="2" fill="#000" stroke="#444"/>${tipo === 'buzzer_a' ? '<text x="27" y="9" font-size="7" fill="#fff">+</text>' : ''}`);
     case 'pilha9v': return svg('<rect x="8" y="6" width="24" height="18" rx="2" fill="#d9ad55"/><rect x="13" y="2" width="5" height="4" fill="#bbb"/><rect x="22" y="2" width="5" height="4" fill="#bbb"/><text x="20" y="19" font-size="8" font-weight="700" text-anchor="middle">9V</text>');
     case 'pilhasAA': return svg('<rect x="4" y="5" width="32" height="8" rx="2" fill="#2b2b2f"/><rect x="4" y="15" width="32" height="8" rx="2" fill="#c83a20"/>');
+    case 'pilha1AA': return svg('<rect x="6" y="9" width="26" height="10" rx="2" fill="#c83a20"/><rect x="32" y="12" width="3" height="4" fill="#bbb"/><text x="19" y="17" font-size="6" fill="#fff" text-anchor="middle">1,5V</text>');
+    case 'liion': return svg('<rect x="4" y="9" width="30" height="10" rx="2" fill="#2a6fd6"/><rect x="34" y="12" width="3" height="4" fill="#bbb"/><text x="19" y="17" font-size="6" fill="#fff" text-anchor="middle">3,7V</text>');
+    case 'cr2032': return svg('<circle cx="20" cy="14" r="10" fill="#c9ccd2" stroke="#888"/><text x="20" y="17" font-size="7" fill="#222" text-anchor="middle">3V</text>');
+    case 'pilhas3AA': case 'pilhas4AA': { const n = tipo === 'pilhas3AA' ? 3 : 4; return svg(`${[...Array(n)].map((_, k) => `<rect x="4" y="${2 + k * (24 / n)}" width="32" height="${24 / n - 1.5}" rx="2" fill="${k % 2 ? '#c83a20' : '#2b2b2f'}"/>`).join('')}`); }
+    case 'usb5v': return svg('<rect x="4" y="6" width="32" height="16" rx="2" fill="#1f5fbf"/><rect x="6" y="9" width="10" height="10" fill="#c9ccd2"/><text x="27" y="17" font-size="7" fill="#fff" text-anchor="middle">5V</text>');
+    case 'bat12v': return svg('<rect x="4" y="6" width="32" height="20" rx="2" fill="#1d1d20"/><rect x="8" y="2" width="5" height="4" fill="#d8322a"/><rect x="27" y="2" width="5" height="4" fill="#333"/><text x="20" y="20" font-size="8" fill="#f3c35a" text-anchor="middle">12V</text>');
     case 'interruptor': return svg('<rect x="6" y="11" width="28" height="10" fill="#2f62c9"/><rect x="22" y="5" width="6" height="7" fill="#111"/>');
     case 'motor': return svg('<rect x="6" y="7" width="22" height="14" rx="6" fill="#c9ccd2"/><rect x="28" y="13" width="8" height="2" fill="#999"/><rect x="34" y="6" width="2.5" height="16" fill="#e8c21f"/>');
     case 'rele': return svg('<rect x="8" y="3" width="24" height="22" rx="2" fill="#2457c5"/><text x="20" y="17" font-size="6" fill="#fff" text-anchor="middle">SRD-05</text>');
@@ -291,7 +298,7 @@ function rebuildSim() {
 function refreshLive() { st.ver++; if (st.running) rebuildSim(); bench.applyState(st.lastResult, st.circuit.parts); sch.render(st.lastResult, st.selected); renderPropsLive(); }
 
 function startSim() {
-  if (!st.circuit.parts.some(p => ['fonte', 'pilha9v', 'pilhasAA'].includes(p.tipo))) toast('Atenção: não há alimentação (fonte HW-131 ou pilha). Nada vai funcionar.', 'erro');
+  if (!st.circuit.parts.some(p => p.tipo === 'fonte' || isBateria(p.tipo))) toast('Atenção: não há alimentação (fonte HW-131 ou pilha). Nada vai funcionar.', 'erro');
   st.running = true; st.curtoAvisado = false; st.scope.data = []; rebuildSim();
   $('#btnSim').textContent = '⏸ Parar'; $('#btnSim').classList.add('running'); hint(); audio.resume(); guideCheck();
 }
@@ -903,3 +910,32 @@ function loadCircuit(data, meta) {
   pushHist(); setDirty(false); updateHistUI();
   window.__cl = { st, bench, sch }; // para testes
 })();
+
+// ------------------------------------------------------------------ Ajuda (verificar o circuito + pergunta escrita)
+const ICON_NIVEL = { erro: '❌', aviso: '⚠️', info: 'ℹ️', ok: '✅' };
+function ajudaModal(pergunta = '') {
+  modal(`<h2>🆘 Ajuda</h2>
+    <p>A app verifica o circuito que está na breadboard e diz o que está mal e como resolver. Pode também escrever a sua dúvida.</p>
+    <textarea id="ajQ" rows="3" maxlength="500" placeholder="Ex.: Porque é que o LED não acende? · Onde ligo o pino 7 do 7400? · Que resistência uso?">${esc(pergunta)}</textarea>
+    <div class="row"><button class="btn gold" id="ajGo">🔍 Verificar o circuito</button><button class="btn ghost" id="ajX">Fechar</button></div>
+    <div id="ajOut" class="aj-out"></div>`, card => {
+    card.classList.add('wide');
+    const run = () => {
+      const q = card.querySelector('#ajQ').value; const { respostas, achados } = ajuda(st.circuit, q);
+      const nErr = achados.filter(a => a.nivel === 'erro').length, nAv = achados.filter(a => a.nivel === 'aviso').length;
+      card.querySelector('#ajOut').innerHTML =
+        (respostas.length ? `<div class="aj-resp"><b>💬 Sobre a sua pergunta</b>${respostas.map(r => `<p>${esc(r)}</p>`).join('')}</div>` : (q.trim() ? '<div class="aj-resp"><p class="muted">Não encontrei uma explicação específica para a pergunta, mas veja abaixo o que encontrei no circuito. Experimente palavras como: LED, resistência, 7400, 555, pilha, curto, multímetro, pull-down.</p></div>' : ''))
+        + `<div class="aj-sum">${nErr ? `${nErr} erro${nErr > 1 ? 's' : ''}` : 'Sem erros'}${nAv ? ` · ${nAv} aviso${nAv > 1 ? 's' : ''}` : ''}</div>`
+        + achados.map((a, i) => `<div class="aj-item ${a.nivel}"><div class="aj-t">${ICON_NIVEL[a.nivel]} <b>${esc(a.titulo)}</b></div><p>${esc(a.texto)}</p>${a.furos.length ? `<button class="btn ghost small" data-mostra="${i}">📍 Mostrar na breadboard</button>` : ''}</div>`).join('');
+      card.querySelectorAll('[data-mostra]').forEach(b => b.onclick = () => {
+        const a = achados[+b.dataset.mostra]; closeModal(); if (st.view === 'sch') setView('3d');
+        bench.setTargets(a.furos); if (a.parte) select(a.parte, false); hint(`${ICON_NIVEL[a.nivel]} ${a.titulo} — ${a.texto}`);
+        clearTimeout(st.ajT); st.ajT = setTimeout(() => { if (!st.guide) bench.setTargets([]); }, 15000);
+      });
+    };
+    card.querySelector('#ajGo').onclick = run; card.querySelector('#ajX').onclick = closeModal;
+    card.querySelector('#ajQ').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); run(); } });
+    run();
+  });
+}
+$('#btnAjuda').onclick = () => ajudaModal();

@@ -51,6 +51,14 @@ const G3_PINS = ['1 1A', '2 1B', '3 2A', '4 2B', '5 2C', '6 2Y', '7 GND', '8 3Y'
 const C40_PINS = ['1 A', '2 B', '3 J', '4 K', '5 C', '6 D', '7 VSS', '8 E', '9 F', '10 L', '11 M', '12 G', '13 H', '14 VDD'];
 const C69_PINS = ['1 A', '2 G', '3 B', '4 H', '5 C', '6 I', '7 VSS', '8 J', '9 D', '10 K', '11 E', '12 L', '13 F', '14 VDD'];
 
+/** Pilhas e baterias: tensão, resistência interna e corrente máxima (para o simulador). */
+export const BATERIAS = {
+  pilha1AA: { v: 1.5, rint: 0.15, imax: 2 }, cr2032: { v: 3, rint: 15, imax: 0.03 }, pilhasAA: { v: 3, rint: 0.3, imax: 2 },
+  liion: { v: 3.7, rint: 0.06, imax: 6 }, pilhas3AA: { v: 4.5, rint: 0.45, imax: 2 }, usb5v: { v: 5, rint: 0.08, imax: 2.1 },
+  pilhas4AA: { v: 6, rint: 0.6, imax: 2 }, pilha9v: { v: 9, rint: 1.5, imax: 0.5 }, bat12v: { v: 12, rint: 0.03, imax: 10 },
+};
+export const isBateria = t => t in BATERIAS;
+
 export const PARTS = {
   fonte: { nome: 'Fonte HW-131', grupo: 'Alimentação', modo: 'fonte',
     params: { vTop: 5, vBot: 5, ligado: true },
@@ -125,6 +133,20 @@ export const PARTS = {
     info: 'Pilha de 9V com conector de mola. 1.º clique = fio vermelho (+), 2.º = fio preto (−). Também pode alimentar a fonte HW-131.' },
   pilhasAA: { nome: 'Suporte 2× pilhas AA (3V)', grupo: 'Alimentação', modo: 'dois', params: { v: 3 },
     info: 'Duas pilhas AA de 1,5V em série = 3V. 1.º clique = fio vermelho (+), 2.º = fio preto (−).' },
+  pilha1AA: { nome: 'Pilha AA (1,5V)', grupo: 'Alimentação', modo: 'dois', params: { v: 1.5 },
+    info: 'Uma pilha AA de 1,5V. Não chega para acender um LED (precisa de ~2V): ponha 2 ou mais em série. 1.º clique = +, 2.º = −.' },
+  cr2032: { nome: 'Pilha botão CR2032 (3V)', grupo: 'Alimentação', modo: 'dois', params: { v: 3 },
+    info: 'Pilha de lítio em botão, 3V. Só dá correntes pequenas (até ~20mA): ideal para um LED, fraca para motores. 1.º clique = +, 2.º = −.' },
+  liion: { nome: 'Bateria Li-ion 18650 (3,7V)', grupo: 'Alimentação', modo: 'dois', params: { v: 3.7 },
+    info: 'Célula de lítio recarregável, 3,7V nominal (4,2V carregada). Dá muita corrente: cuidado com curtos-circuitos. 1.º clique = +, 2.º = −.' },
+  pilhas3AA: { nome: 'Suporte 3× pilhas AA (4,5V)', grupo: 'Alimentação', modo: 'dois', params: { v: 4.5 },
+    info: 'Três pilhas AA de 1,5V em série = 4,5V. Bom para circuitos de 5V (74HC, 555). 1.º clique = fio vermelho (+), 2.º = fio preto (−).' },
+  usb5v: { nome: 'Alimentação USB 5V (powerbank)', grupo: 'Alimentação', modo: 'dois', params: { v: 5 },
+    info: 'Módulo USB ligado a um carregador ou powerbank: 5V estáveis, até 2A. Ideal para integrados 74xx e 40xx. 1.º clique = +, 2.º = −.' },
+  pilhas4AA: { nome: 'Suporte 4× pilhas AA (6V)', grupo: 'Alimentação', modo: 'dois', params: { v: 6 },
+    info: 'Quatro pilhas AA em série = 6V. Bom para motores e relés. Demasiado para 74xx (máx. 5,5V): use um 7805. 1.º clique = +, 2.º = −.' },
+  bat12v: { nome: 'Bateria 12V', grupo: 'Alimentação', modo: 'dois', params: { v: 12 },
+    info: 'Bateria de 12V (tipo chumbo/gel ou carro). Para motores, relés de 12V e fitas LED. Nunca diretamente aos integrados: use o 7805. 1.º clique = +, 2.º = −.' },
   interruptor: { nome: 'Interruptor deslizante', grupo: 'Interruptores e som', modo: 'dois', params: { fechado: false },
     info: 'Liga/desliga e fica na posição. Durante a simulação, clique nele para mudar.' },
   motor: { nome: 'Motor DC', grupo: 'Motores, relés e displays', modo: 'dois', params: {},
@@ -191,7 +213,7 @@ export const PIN_NOMES = {
   cd4511: ['1 B', '2 C', '3 LT', '4 BL', '5 LE', '6 D', '7 A', '8 VSS', '9 e', '10 d', '11 c', '12 b', '13 a', '14 g', '15 f', '16 VDD'],
   lm358: ['1 OUT1', '2 IN1−', '3 IN1+', '4 GND', '5 IN2+', '6 IN2−', '7 OUT2', '8 VCC'],
   uln2003: ['1 IN1', '2 IN2', '3 IN3', '4 IN4', '5 IN5', '6 IN6', '7 IN7', '8 GND', '9 COM', '10 OUT7', '11 OUT6', '12 OUT5', '13 OUT4', '14 OUT3', '15 OUT2', '16 OUT1'],
-  l7805: ['Entrada', 'Massa', 'Saída 5V'], crocodilo: ['Garra 1', 'Garra 2'], pilha9v: ['+ (vermelho)', '− (preto)'], pilhasAA: ['+ (vermelho)', '− (preto)'], motor: ['Terminal 1', 'Terminal 2'],
+  l7805: ['Entrada', 'Massa', 'Saída 5V'], crocodilo: ['Garra 1', 'Garra 2'], pilha9v: ['+ (vermelho)', '− (preto)'], pilhasAA: ['+ (vermelho)', '− (preto)'], pilha1AA: ['+', '−'], cr2032: ['+', '−'], liion: ['+', '−'], pilhas3AA: ['+ (vermelho)', '− (preto)'], usb5v: ['+5V', 'GND'], pilhas4AA: ['+ (vermelho)', '− (preto)'], bat12v: ['+', '−'], motor: ['Terminal 1', 'Terminal 2'],
   rele: ['Bobina +', 'Bobina −', 'COM', 'NA', 'NF'],
   display7: ['1 e', '2 d', '3 −', '4 c', '5 ponto', '6 b', '7 a', '8 −', '9 f', '10 g'],
   cd4017: ['1 Q5', '2 Q1', '3 Q0', '4 Q2', '5 Q6', '6 Q7', '7 Q3', '8 VSS', '9 Q8', '10 Q4', '11 Q9', '12 CO', '13 INH', '14 CLK', '15 RST', '16 VDD'],
@@ -250,8 +272,8 @@ export function toElements(part, net) {
     case 'hc595': return [{ id, type: 'HC595', nodes: part.pins.map((_, k) => net(k)), params: {} }];
     case 'ne555': return [{ id, type: 'NE555', nodes: part.pins.map((_, k) => net(k)), params: {} }];
     case 'botao': case 'interruptor': return [{ id, type: 'SW', nodes: [net(0), net(1)], params: p }];
-    case 'pilha9v': return [{ id, type: 'V', nodes: [net(0), net(1)], params: { v: 9, rint: 1.5, imax: 0.5 } }];
-    case 'pilhasAA': return [{ id, type: 'V', nodes: [net(0), net(1)], params: { v: 3, rint: 0.3, imax: 2 } }];
+    case 'pilha9v': case 'pilhasAA': case 'pilha1AA': case 'cr2032': case 'liion': case 'pilhas3AA': case 'usb5v': case 'pilhas4AA': case 'bat12v':
+      return [{ id, type: 'V', nodes: [net(0), net(1)], params: { ...BATERIAS[part.tipo] } }];
     case 'motor': return [{ id, type: 'MOTOR', nodes: [net(0), net(1)], params: {} }];
     case 'rele': return [{ id, type: 'RELAY', nodes: part.pins.map((_, k) => net(k)), params: {} }];
     case 'display7': { // segmentos: pino -> nome

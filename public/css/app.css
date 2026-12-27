@@ -197,3 +197,14 @@ button, select, input { font: inherit; color: inherit; }
 .tag-solta { color: #f0a040; font-size: 11px; border: 1px solid #f0a04066; border-radius: 6px; padding: 0 5px; }
 
 .part-btn small.pinos { display: block; color: var(--muted); font-size: 11px; margin-top: 1px; }
+
+.btn.gold-ghost { border: 1px solid var(--gold); color: var(--gold2); background: #2a2210; }
+.modal-card.wide { width: min(640px, 100%); }
+.modal-card textarea { width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 15px; margin: 8px 0 10px; resize: vertical; }
+.aj-out { margin-top: 12px; }
+.aj-sum { font-size: 13px; color: var(--muted); margin: 6px 0; }
+.aj-resp { background: #17202a; border: 1px solid #2c4a66; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+.aj-resp p { margin: 6px 0 0; color: var(--text); }
+.aj-item { border: 1px solid var(--line); border-left: 4px solid #666; border-radius: 10px; padding: 10px 12px; margin: 8px 0; background: var(--bg); }
+.aj-item.erro { border-left-color: #e5484d; } .aj-item.aviso { border-left-color: #f0a040; } .aj-item.info { border-left-color: #4a90e2; } .aj-item.ok { border-left-color: #3cc46a; }
+.aj-item p { margin: 6px 0; color: var(--text); line-height: 1.45; font-size: 14px; }

@@ -795,7 +795,7 @@ function loginModal(aba = 'entrar', aviso = '') {
       <input type="text" id="mTurma" placeholder="Turma (ex.: ELET-2027-A) — opcional" maxlength="40" style="text-transform:uppercase">` : ''}
     <div id="mErr" class="small" style="color:var(--red);min-height:18px"></div>
     <button class="btn gold" id="mEntrar" style="width:100%">${reg ? 'Criar conta' : 'Entrar'}</button>
-    <p class="small" style="text-align:center;margin:14px 0 0"><a href="/formador.html" style="color:var(--gold)">Sou formador → Painel do formador</a></p>`, () => {
+    <p class="small" style="text-align:center;margin:14px 0 0"><a href="/formador.html" style="color:var(--gold)">Sou formador → Painel do formador</a>${window.AndroidApp ? '' : '<br><a href="/app/" style="color:var(--gold)">📱 Instalar a app Android (funciona sem internet)</a>'}</p>`, () => {
     document.querySelectorAll('#modalCard [data-aba]').forEach(b => b.onclick = () => loginModal(b.dataset.aba));
     const err = t => { $('#mErr').textContent = t; $('#mEntrar').disabled = false; $('#mEntrar').textContent = reg ? 'Criar conta' : 'Entrar'; };
     const go = async () => {
@@ -938,7 +938,7 @@ function ajudaModal(pergunta = '') {
     <p>A app verifica o circuito que está na breadboard e diz o que está mal e como resolver. Pode também escrever a sua dúvida.</p>
     <textarea id="ajQ" rows="3" maxlength="500" placeholder="Ex.: Porque é que o LED não acende? · Onde ligo o pino 7 do 7400? · Que resistência uso?">${esc(pergunta)}</textarea>
     <div class="row"><button class="btn gold" id="ajGo">🔍 Verificar o circuito</button><button class="btn ghost" id="ajX">Fechar</button></div>
-    <div id="ajOut" class="aj-out"></div>`, card => {
+    <div id="ajOut" class="aj-out"></div>${window.AndroidApp ? '' : '<p class="small" style="text-align:center;margin-top:14px"><a href="/app/" style="color:var(--gold)">📱 Instalar a app Android (funciona sem internet)</a></p>'}`, card => {
     card.classList.add('wide');
     const run = () => {
       const q = card.querySelector('#ajQ').value; const { respostas, achados } = ajuda(st.circuit, q);

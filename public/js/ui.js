@@ -66,16 +66,16 @@ function icon(tipo) {
 // ------------------------------------------------------------------ paleta
 function renderPalette() {
   const grupos = {};
-  const ORDEM = ['Alimentação', 'Ligações', 'Passivos', 'Sensores', 'Semicondutores', 'Interruptores e som', 'Integrados do kit', 'Integrados 74xx — portas lógicas', 'Integrados 74xx — contadores, flip-flops e descodificadores', 'Integrados CMOS 40xx', 'Integrados analógicos e de potência', 'Extra (fora do kit)'];
+  const ORDEM = ['Alimentação', 'Ligações', 'Passivos', 'Sensores', 'Semicondutores', 'Interruptores e som', 'Integrados do kit', 'Integrados 74xx — portas lógicas', 'Integrados 74xx — contadores, flip-flops e descodificadores', 'Integrados CMOS 40xx', 'Integrados analógicos e de potência', 'Motores, relés e displays', 'Extra (fora do kit)'];
   for (const g of ORDEM) grupos[g] = [];
   for (const [tipo, def] of Object.entries(PARTS)) (grupos[def.grupo] ||= []).push(tipo);
   for (const g of Object.keys(grupos)) if (!grupos[g].length) delete grupos[g];
   const num = t => parseInt(PARTS[t].nome.replace(/^CD/, '').replace(/^74HC/, '74'), 10) || 1e9; // 7400, 7402, … por ordem
   for (const g of Object.keys(grupos)) if (/^Integrados (74xx|CMOS)/.test(g)) grupos[g].sort((a, b) => num(a) - num(b));
-  st.abertos ||= store.get('cl_grupos2', null) || Object.keys(grupos).filter(g => !g.startsWith('Extra'));
+  st.abertos ||= store.get('cl_grupos3', null) || Object.keys(grupos);
   $('#palette').innerHTML = Object.entries(grupos).map(([g, tipos]) => { const aberto = st.abertos.includes(g) || tipos.includes(st.placing?.tipo);
     return `<button class="group-title gbtn" data-g="${esc(g)}">${aberto ? '▾' : '▸'} ${esc(g)} <small>${tipos.length}</small></button>` + (aberto ? tipos.map(t => `<button class="part-btn${st.placing?.tipo === t ? ' on' : ''}" data-tipo="${t}" title="${esc(PARTS[t].info)}">${icon(t)}<span>${esc(PARTS[t].nome)}${PARTS[t].modo === 'dip' && PARTS[t].pinos ? `<small class="pinos">${PARTS[t].pinos} pinos</small>` : ''}</span></button>`).join('') : ''); }).join('');
-  document.querySelectorAll('#palette [data-g]').forEach(b => b.onclick = () => { const g = b.dataset.g; st.abertos = st.abertos.includes(g) ? st.abertos.filter(x => x !== g) : [...st.abertos, g]; store.set('cl_grupos2', st.abertos); renderPalette(); });
+  document.querySelectorAll('#palette [data-g]').forEach(b => b.onclick = () => { const g = b.dataset.g; st.abertos = st.abertos.includes(g) ? st.abertos.filter(x => x !== g) : [...st.abertos, g]; store.set('cl_grupos3', st.abertos); renderPalette(); });
 }
 $('#palette').addEventListener('click', ev => {
   const b = ev.target.closest('[data-tipo]'); if (!b) return;

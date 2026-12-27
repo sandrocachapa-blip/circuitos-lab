@@ -99,3 +99,14 @@ test('mover peça: desloca, rejeita furo ocupado e mantém a original', () => {
   const ic = c.add({ tipo: 'ne555', pins: autoPins('ne555', 'e40') }).part;
   assert.match(c.move(ic.id, ic.pins.map(h => h.replace(/^e/, 'tp'))), /calhas/);
 });
+
+test('ponta de fio levantada desliga a ligação', async () => {
+  const { Circuit } = await import('../public/js/circuit.js');
+  const c = new Circuit();
+  const j = c.add({ tipo: 'jumper', pins: ['a10', 'a20'], params: {} }).part;
+  let net = c.resolver(); assert.equal(net('b10'), net('b20'));
+  j.params.soltas = [false, true]; net = c.resolver(); assert.notEqual(net('b10'), net('b20'));
+  j.params.soltas = [false, false]; net = c.resolver(); assert.equal(net('b10'), net('b20'));
+  const s = Circuit.load(JSON.parse(JSON.stringify({ parts: [{ ...j, params: { soltas: [true, false] } }] })));
+  const n2 = s.resolver(); assert.notEqual(n2('b10'), n2('b20'));
+});

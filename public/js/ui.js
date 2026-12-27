@@ -113,7 +113,7 @@ function hint(text) {
     if (def.modo === 'dip') return hint('Clique num furo da linha e — o pino 1 fica aí e o integrado fica a cavalo do canal central.');
     return hint(`Clique no furo do 1.º pino (${nomes?.[0]}); a peça ocupa ${def.modo.slice(5)} furos seguidos.`);
   }
-  const t = { select: 'Toque numa peça para a ver; arraste-a para a mudar de sítio (ou arraste a ponta de um fio). Arraste o fundo para rodar a vista.', meter: 'Multímetro: clique no furo da ponta vermelha e depois no da ponta preta.', scope: 'Osciloscópio: clique num furo para medir a tensão ao longo do tempo.', delete: 'Clique numa peça para a apagar.' }[st.tool];
+  const t = { select: 'Toque numa peça para a ver; arraste-a para a mudar de sítio. Num fio, toque numa ponta para a levantar/ligar ou arraste-a. Arraste o fundo para rodar a vista.', meter: 'Multímetro: clique no furo da ponta vermelha e depois no da ponta preta.', scope: 'Osciloscópio: clique num furo para medir a tensão ao longo do tempo.', delete: 'Clique numa peça para a apagar.' }[st.tool];
   hint(st.running && st.tool === 'select' ? 'A simular… clique nos botões e interruptores para os acionar.' : t);
 }
 
@@ -144,20 +144,30 @@ canvas.addEventListener('pointerdown', ev => {
   if (st.tool !== 'select') return;
   const { partId, hole: h, point } = bench.pick(ev); const p = partId && st.circuit.get(partId);
   if (st.running && p?.tipo === 'botao') { p.params.fechado = true; st.pressing = p; bench.controls.enabled = false; refreshLive(); return; }
-  if (p && p.tipo !== 'fonte' && h) {
+  if (p && p.tipo !== 'fonte' && (h || point)) {
+    // o raio pode não acertar num furo (ex.: ponta de fio vista de lado) — usa o pino da peça mais próximo
+    const near = point ? p.pins.reduce((best, id) => Math.hypot(hole(id).x - point.x, hole(id).z - point.z) < Math.hypot(hole(best).x - point.x, hole(best).z - point.z) ? id : best, p.pins[0]) : null;
+    const from = h || near;
     let end = -1;
     if (PARTS[p.tipo].modo === 'dois' && point) { // agarrou perto de uma ponta? então move só essa ponta
       const dd = p.pins.map(id => Math.hypot(hole(id).x - point.x, hole(id).z - point.z));
       const k = dd[0] < dd[1] ? 0 : 1; if (dd[k] < 1.3 && Math.hypot(hole(p.pins[0]).x - hole(p.pins[1]).x, hole(p.pins[0]).z - hole(p.pins[1]).z) > 2.5) end = k;
     }
-    st.drag = { id: p.id, from: h, startPins: [...p.pins], end, started: false, last: null };
+    st.drag = { id: p.id, from, startPins: [...p.pins], end, started: false, last: null };
     bench.controls.enabled = false;
   }
 });
 window.addEventListener('pointerup', ev => {
   if (st.drag) {
     const d = st.drag; st.drag = null; bench.controls.enabled = true;
-    if (d.started) { down = null; bench.highlight(); changed(); select(d.id, false); hint(d.erro ? d.erro : 'Peça movida.'); return; }
+    if (d.started) {
+      const pm = st.circuit.get(d.id); if (!d.erro && d.end >= 0 && pm?.params.soltas?.[d.end]) pm.params.soltas[d.end] = false;
+      down = null; bench.highlight(); changed(); select(d.id, false); hint(d.erro ? d.erro : 'Peça movida.'); return;
+    }
+    const pw = st.circuit.get(d.id);
+    if (d.end >= 0 && (pw?.tipo === 'jumper' || pw?.tipo === 'crocodilo') && down && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) <= 7) {
+      down = null; togglePonta(pw, d.end); return;
+    }
   }
   if (st.pressing) { st.pressing.params.fechado = false; st.pressing = null; bench.controls.enabled = true; refreshLive(); down = null; return; }
   if (!down || ev.target !== canvas) { down = null; return; }
@@ -259,6 +269,12 @@ function changed() {
   renderProps(); save(); refreshInstruments(); guideCheck();
   if (!hist.restoring) { pushHist(); if (!st.loading) setDirty(true); }
 }
+function togglePonta(p, k) {
+  const so = [...(p.params.soltas || [false, false])]; so[k] = !so[k]; p.params.soltas = so;
+  changed(); select(p.id, false);
+  const furo = p.pins[k].toUpperCase();
+  hint(so[k] ? `Ponta ${k + 1} levantada do furo ${furo}: o fio está desligado.` : `Ponta ${k + 1} ligada outra vez ao furo ${furo}.`);
+}
 function applyIdle() { bench.applyState(null, st.circuit.parts); }
 function save() { store.set('cl_atual', { ...st.circuit.serialize(), circuito: st.circuito }); }
 
@@ -354,13 +370,14 @@ function renderProps() {
   if (p.tipo === 'eletrolitico') ctl += sel('c', C_VALORES, fmtC, 'Capacidade');
   if (p.tipo === 'ceramico') ctl += sel('c', CC_VALORES, fmtC, 'Capacidade');
   if (p.tipo === 'jumper' || p.tipo === 'crocodilo') ctl += sel('cor', JUMPER_CORES, c => c, 'Cor do fio');
+  if (p.tipo === 'jumper' || p.tipo === 'crocodilo') ctl += `<div class="netinfo">Toque numa ponta do fio para a levantar (desliga) ou voltar a ligar.</div><div class="row">${p.pins.map((h, k) => `<button class="btn ghost small" data-ponta="${k}">${p.params.soltas?.[k] ? '⤓ Ligar' : '⤒ Levantar'} ponta ${k + 1} (${h.toUpperCase()})</button>`).join('')}</div>`;
   if (p.tipo === 'fonte') ctl += sel('vTop', [5, 3.3], v => `${v}V`, 'Calhas superiores') + sel('vBot', [5, 3.3], v => `${v}V`, 'Calhas inferiores') + `<label>Ligada<input type="checkbox" data-param="ligado"${p.params.ligado ? ' checked' : ''}></label>`;
   if (p.tipo === 'pot') ctl += `<label>Posição <input type="range" min="0" max="100" value="${Math.round(p.params.pos * 100)}" data-param="pos" data-scale="0.01"><span>${Math.round(p.params.pos * 100)}%</span></label>`;
   if (p.tipo === 'ldr') ctl += `<label>Luz ambiente <input type="range" min="0" max="100" value="${p.params.luz}" data-param="luz"><span>${p.params.luz}%</span></label><div class="netinfo">Resistência atual: ${fmtR(Math.round(ldrR(p.params.luz)))}</div>`;
   if (p.tipo === 'ntc') ctl += `<label>Temperatura <input type="range" min="0" max="100" value="${p.params.temp}" data-param="temp"><span>${p.params.temp} °C</span></label><div class="netinfo">Resistência atual: ${fmtR(Math.round(ntcR(p.params.temp)))}</div>`;
   if (p.tipo === 'interruptor') ctl += `<label>Ligado<input type="checkbox" data-param="fechado"${p.params.fechado ? ' checked' : ''}></label>`;
   if (p.tipo === 'botao') ctl += `<div class="netinfo">Durante a simulação, carregue no botão 3D para o premir.</div>`;
-  const pins = p.pins.map((h, k) => `${esc(nomes?.[k] || `Pino ${k + 1}`)}: <b>${h.toUpperCase()}</b>`).join('<br>');
+  const pins = p.pins.map((h, k) => `${esc(nomes?.[k] || `Pino ${k + 1}`)}: <b>${h.toUpperCase()}</b>${p.params.soltas?.[k] ? ' <span class="tag-solta">levantada</span>' : ''}`).join('<br>');
   box.innerHTML = `<div class="props"><h3>${esc(def.nome)}</h3><div class="small muted">${esc(p.id)}</div>
     <p class="info">${esc(def.info)}</p>${ctl}<div class="pins">${pins}</div><div id="liveRead"></div>
     ${def.modo === 'dip' ? pinoutSVG(p.tipo) : ''}
@@ -372,6 +389,7 @@ function renderProps() {
     else changed();
   }));
   $('#pDel').onclick = () => { st.circuit.remove(p.id); select(null); changed(); };
+  box.querySelectorAll('[data-ponta]').forEach(b => b.onclick = () => togglePonta(p, +b.dataset.ponta));
   if ($('#pFix')) $('#pFix').onclick = () => { delete p.params.queimado; if (st.running) rebuildSim(); changed(); };
   renderPropsLive();
 }

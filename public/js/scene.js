@@ -168,25 +168,30 @@ export function buildPart(part) {
   const p = part.params; let g;
   switch (part.tipo) {
     case 'jumper': {
-      g = new THREE.Group(); const { a, b, dist } = twoPin(part); const col = JCORES[p.cor] || p.cor;
-      const h = 1.6 + Math.min(dist * 0.18, 5);
+      g = new THREE.Group(); const { a: a0, b: b0, dist } = twoPin(part); const col = JCORES[p.cor] || p.cor;
+      const so = p.soltas || [], lift = (q, o, k) => so[k] ? V(q.x, 3.4, q.z + 0.5) : V(q.x, 0, q.z);
+      const a = lift(a0, b0, 0), b = lift(b0, a0, 1);
+      const h = 1.6 + Math.min(dist * 0.18, 5) + (so[0] || so[1] ? 2 : 0);
       const c1 = V(a.x, h + 0.4, a.z).lerp(V(b.x, h, b.z), 0.2), c2 = V(b.x, h + 0.4, b.z).lerp(V(a.x, h, a.z), 0.2);
-      const curve = new THREE.CubicBezierCurve3(V(a.x, 1.45, a.z), c1, c2, V(b.x, 1.45, b.z));
+      const curve = new THREE.CubicBezierCurve3(V(a.x, a.y + 1.45, a.z), c1, c2, V(b.x, b.y + 1.45, b.z));
       g.add(mesh(new THREE.TubeGeometry(curve, 48, 0.17, 10), matOf(col)));
-      for (const q of [a, b]) { const hs = cyl(0.3, 0.27, 1.3, M.black); hs.position.set(q.x, 0.75, q.z); g.add(hs); const pin = cyl(0.07, 0.07, 0.6, M.metal); pin.position.set(q.x, -0.1, q.z); g.add(pin); }
+      for (const q of [a, b]) { const hs = cyl(0.3, 0.27, 1.3, M.black); hs.position.set(q.x, q.y + 0.75, q.z); g.add(hs); const pin = cyl(0.07, 0.07, 0.6, M.metal); pin.position.set(q.x, q.y - 0.1, q.z); g.add(pin); }
       break;
     }
     case 'crocodilo': {
-      g = new THREE.Group(); const { a, b, dist } = twoPin(part); const col = JCORES[p.cor] || p.cor;
-      const h = 3 + Math.min(dist * 0.2, 6), ya = 1.9;
-      const curve = new THREE.CubicBezierCurve3(V(a.x, ya + 1.6, a.z), V(a.x, h + 1, a.z).lerp(V(b.x, h, b.z), 0.15), V(b.x, h + 1, b.z).lerp(V(a.x, h, a.z), 0.15), V(b.x, ya + 1.6, b.z));
+      g = new THREE.Group(); const { a: a0, b: b0, dist } = twoPin(part); const col = JCORES[p.cor] || p.cor;
+      const so = p.soltas || [], lift = (q, o, k) => so[k] ? V(q.x, 3.6, q.z + 0.6) : V(q.x, 0, q.z);
+      const a = lift(a0, b0, 0), b = lift(b0, a0, 1);
+      const h = 3 + Math.min(dist * 0.2, 6) + (so[0] || so[1] ? 2 : 0), ya = 1.9;
+      const curve = new THREE.CubicBezierCurve3(V(a.x, a.y + ya + 1.6, a.z), V(a.x, h + 1, a.z).lerp(V(b.x, h, b.z), 0.15), V(b.x, h + 1, b.z).lerp(V(a.x, h, a.z), 0.15), V(b.x, b.y + ya + 1.6, b.z));
       g.add(mesh(new THREE.TubeGeometry(curve, 60, 0.2, 10), matOf(col)));
-      for (const q of [a, b]) {
-        const sleeve = cyl(0.42, 0.62, 2.0, matOf(col)); sleeve.position.set(q.x, ya + 1.2, q.z); g.add(sleeve);
-        const j1 = box(0.5, 0.18, 1.5, M.metal); j1.position.set(q.x, ya - 0.1, q.z + 0.12); j1.rotation.x = 0.35; g.add(j1);
-        const j2 = box(0.5, 0.18, 1.5, M.metal); j2.position.set(q.x, ya - 0.1, q.z - 0.12); j2.rotation.x = -0.35; g.add(j2);
-        const leg = cyl(0.06, 0.06, 2.2, M.metal); leg.position.set(q.x, 0.8, q.z); g.add(leg);
-      }
+      [a, b].forEach((q, k) => {
+        const open = so[k] ? 0.25 : 0;
+        const sleeve = cyl(0.42, 0.62, 2.0, matOf(col)); sleeve.position.set(q.x, q.y + ya + 1.2, q.z); g.add(sleeve);
+        const j1 = box(0.5, 0.18, 1.5, M.metal); j1.position.set(q.x, q.y + ya - 0.1, q.z + 0.12); j1.rotation.x = 0.35 + open; g.add(j1);
+        const j2 = box(0.5, 0.18, 1.5, M.metal); j2.position.set(q.x, q.y + ya - 0.1, q.z - 0.12); j2.rotation.x = -0.35 - open; g.add(j2);
+        if (!so[k]) { const leg = cyl(0.06, 0.06, 2.2, M.metal); leg.position.set(q.x, 0.8, q.z); g.add(leg); }
+      });
       break;
     }
     case 'hc08': case 'hc32': case 'hc04': case 'hc00': case 'hc86': case 'hc14': case 'hc02': case 'hc10': case 'hc11': case 'hc27': case 'hc74':

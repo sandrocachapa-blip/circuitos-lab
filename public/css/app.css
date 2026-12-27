@@ -193,3 +193,5 @@ button, select, input { font: inherit; color: inherit; }
   .dmm-float { top: 50px; right: 8px; } .dmm-float b { font-size: 18px; min-width: 90px; }
   .guide { left: 8px; right: 8px; width: auto; bottom: 112px; padding: 12px; } .guide .g-txt { font-size: 15px; }
 }
+
+.tag-solta { color: #f0a040; font-size: 11px; border: 1px solid #f0a04066; border-radius: 6px; padding: 0 5px; }

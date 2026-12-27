@@ -57,7 +57,7 @@ export class Circuit {
     const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(rb, ra); };
     for (const p of this.parts) {
       for (const h of p.pins) if (!parent.has(netOf(h))) parent.set(netOf(h), netOf(h));
-      if (p.tipo === 'jumper' || p.tipo === 'crocodilo') union(netOf(p.pins[0]), netOf(p.pins[1]));
+      if ((p.tipo === 'jumper' || p.tipo === 'crocodilo') && !p.params?.soltas?.[0] && !p.params?.soltas?.[1]) union(netOf(p.pins[0]), netOf(p.pins[1]));
       if (p.tipo === 'fonte') union(netOf(p.pins[1]), netOf(p.pins[2]));
     }
     return h => find(netOf(h));

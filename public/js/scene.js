@@ -611,6 +611,25 @@ export class Bench {
     }
   }
 
+  /** Imagem da breadboard inteira (vista 3D ou de cima), em alta resolução. Devolve um canvas. */
+  exportImage({ w = 2400, h = 1500, vista = '3d' } = {}) {
+    const r = this.renderer, cam = this.camera;
+    const save = { pos: cam.position.clone(), tgt: this.controls.target.clone(), up: cam.up.clone(), aspect: cam.aspect, view: this.view, portrait: this._portrait, pr: r.getPixelRatio(), size: r.getSize(new THREE.Vector2()) };
+    const helpers = [this.hl, this.tg, this.cursor, this.ghost, this.selBox].filter(Boolean); const vis = helpers.map(o => o.visible); helpers.forEach(o => { o.visible = false; });
+    const damp = this.controls.enableDamping; this.controls.enableDamping = false;
+    try {
+      r.setPixelRatio(1); r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+      this.setView(vista); cam.position.sub(this.controls.target).multiplyScalar(1.06).add(this.controls.target); cam.updateMatrixWorld();
+      r.render(this.scene, cam);
+      const out = document.createElement('canvas'); out.width = w; out.height = h; out.getContext('2d').drawImage(r.domElement, 0, 0, w, h);
+      return out;
+    } finally {
+      helpers.forEach((o, k) => { o.visible = vis[k]; });
+      r.setPixelRatio(save.pr); r.setSize(save.size.x, save.size.y, false); cam.aspect = save.aspect; cam.updateProjectionMatrix();
+      this.view = save.view; this._portrait = save.portrait; cam.up.copy(save.up); this.controls.target.copy(save.tgt); cam.position.copy(save.pos);
+      this.controls.enableDamping = damp; this.controls.update(); r.render(this.scene, cam);
+    }
+  }
   snapshot() { this.renderer.render(this.scene, this.camera); return this.renderer.domElement.toDataURL('image/png'); }
   /** Impede que a câmara saia da bancada (pan/zoom) — evitava o ecrã todo branco ou vazio. */
   _clampCam() {

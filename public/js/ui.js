@@ -939,3 +939,33 @@ function ajudaModal(pergunta = '') {
   });
 }
 $('#btnAjuda').onclick = () => ajudaModal();
+
+// ------------------------------------------------------------------ descarregar imagem da breadboard
+function imagemBreadboard(vista) {
+  const tela = bench.exportImage({ w: 2400, h: 1500, vista });
+  const head = 110, c = document.createElement('canvas'); c.width = tela.width; c.height = tela.height + head;
+  const g = c.getContext('2d'); g.fillStyle = '#0f1114'; g.fillRect(0, 0, c.width, c.height); g.drawImage(tela, 0, head);
+  g.fillStyle = '#e8b54a'; g.fillRect(0, head - 6, c.width, 6);
+  g.fillStyle = '#ffffff'; g.font = '700 46px Arial, sans-serif'; g.fillText('Circuitos Lab', 40, 62);
+  const aluno = st.aluno;
+  const nome = st.circuito?.nome || 'Circuito sem nome';
+  g.font = '400 30px Arial, sans-serif'; g.fillStyle = '#c9c3b5';
+  g.fillText(`${nome}${aluno?.nome ? `  ·  ${aluno.nome}${aluno.turma ? ` (${aluno.turma})` : ''}` : ''}`, 360, 60);
+  const d = new Date(); const data = d.toLocaleDateString('pt-PT') + ' ' + d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+  g.textAlign = 'right'; g.fillText(`${data}  ·  ${st.circuit.parts.length} peças${st.running ? '  ·  a simular' : ''}`, c.width - 40, 60);
+  return c;
+}
+$('#btnFoto').onclick = () => {
+  modal(`<h2>⬇️ Descarregar imagem</h2><p>Guarda uma imagem (PNG) da breadboard inteira, com o nome do projeto, o aluno e a data — para relatórios ou para enviar ao formador.</p>
+    <div class="row"><button class="btn gold" data-vista="3d">🧊 Vista 3D</button><button class="btn gold" data-vista="top">⬛ Vista de cima</button><button class="btn ghost" id="fotoX">Cancelar</button></div>`, card => {
+    card.querySelector('#fotoX').onclick = closeModal;
+    card.querySelectorAll('[data-vista]').forEach(b => b.onclick = () => {
+      try {
+        const c = imagemBreadboard(b.dataset.vista);
+        const nomeF = `${baseName()} - breadboard${b.dataset.vista === 'top' ? ' (de cima)' : ''}.png`;
+        c.toBlob(blob => { const url = URL.createObjectURL(blob); download(nomeF, url); setTimeout(() => URL.revokeObjectURL(url), 5000); toast('Imagem descarregada.'); }, 'image/png');
+        closeModal();
+      } catch (e) { console.error(e); toast('Não foi possível criar a imagem neste aparelho.', 'erro'); }
+    });
+  });
+};

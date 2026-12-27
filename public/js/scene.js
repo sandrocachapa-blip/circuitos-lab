@@ -194,8 +194,9 @@ export function buildPart(part) {
       });
       break;
     }
-    case 'hc08': case 'hc32': case 'hc04': case 'hc00': case 'hc86': case 'hc14': case 'hc02': case 'hc10': case 'hc11': case 'hc27': case 'hc74':
+    case 'hc08': case 'hc32': case 'hc04': case 'hc00': case 'hc86': case 'hc14': case 'hc02': case 'hc10': case 'hc11': case 'hc27': case 'hc74': case 'hc20': case 'hc21': case 'hc30': case 'hc7266': case 'hc07': case 'hc107': case 'hc164': case 'hc138':
       g = dipBody(part, part.tipo.replace('hc', '74HC'), 'TI'); break;
+    case 'hc90': case 'hc93': case 'hc47': g = dipBody(part, part.tipo.replace('hc', 'SN74LS'), 'TI'); break;
     case 'cd4011': case 'cd4001': case 'cd4081': case 'cd4071': case 'cd4070': case 'cd4069': case 'cd4511': g = dipBody(part, `${part.tipo.toUpperCase()}BE`); break;
     case 'lm358': g = dipBody(part, 'LM358P'); break;
     case 'uln2003': g = dipBody(part, 'ULN2003A'); break;
@@ -357,19 +358,23 @@ export function buildPart(part) {
 export class Bench {
   constructor(canvas) {
     this.canvas = canvas;
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
-    r.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    const movel = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 820; this.movel = movel;
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !movel, powerPreference: movel ? 'default' : 'high-performance' });
+    r.setPixelRatio(Math.min(window.devicePixelRatio, movel ? 1.5 : 1.75));
+    // Se o navegador perder o contexto WebGL (falta de memória gráfica, app em segundo plano), o ecrã ficava branco: recupera.
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; this.onContextLost?.(); }, false);
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.onContextRestored?.(); }, false);
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(36, 1, 0.5, 600);
     this.controls = new OrbitControls(this.camera, canvas);
-    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.08, maxPolarAngle: 1.42, minDistance: 8, maxDistance: 180, screenSpacePanning: true });
+    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.08, maxPolarAngle: 1.42, minDistance: 14, maxDistance: 160, screenSpacePanning: true });
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
 
     this.scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2a2622, 1.25));
     const sun = new THREE.DirectionalLight(0xfff3e0, 2.0); sun.position.set(-25, 55, 30); sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 30, bottom: -30, near: 10, far: 150 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02;
+    sun.shadow.mapSize.set(movel ? 1024 : 2048, movel ? 1024 : 2048); Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 30, bottom: -30, near: 10, far: 150 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02;
     this.scene.add(sun);
     const fill = new THREE.DirectionalLight(0xbcd2ff, 0.5); fill.position.set(30, 20, -30); this.scene.add(fill);
 
@@ -393,7 +398,13 @@ export class Bench {
     this.view = '3d'; this.clock = new THREE.Clock(); this.smoke = [];
     this.resize(); this.setView('3d');
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
-    const loop = () => { const dt = Math.min(this.clock.getDelta(), 0.1); this.onFrame?.(dt); this._animate(dt); this.controls.update(); r.render(this.scene, this.camera); this._raf = requestAnimationFrame(loop); };
+    const loop = () => {
+      this._raf = requestAnimationFrame(loop); // agenda primeiro: um erro num frame não pode parar a bancada
+      if (this.lost || document.hidden) return;
+      try {
+        const dt = Math.min(this.clock.getDelta(), 0.1); this.onFrame?.(dt); this._animate(dt); this.controls.update(); this._clampCam(); r.render(this.scene, this.camera);
+      } catch (err) { if (!this._errShown) { this._errShown = true; console.error(err); this.onRenderError?.(err); } }
+    };
     loop();
   }
 
@@ -573,5 +584,12 @@ export class Bench {
     }
   }
 
-  snapshot() { return this.renderer.domElement.toDataURL('image/png'); }
+  snapshot() { this.renderer.render(this.scene, this.camera); return this.renderer.domElement.toDataURL('image/png'); }
+  /** Impede que a câmara saia da bancada (pan/zoom) — evitava o ecrã todo branco ou vazio. */
+  _clampCam() {
+    const t = this.controls.target, c = this.camera.position, lim = { x: 42, z: 26 };
+    const dx = THREE.MathUtils.clamp(t.x, -lim.x, lim.x) - t.x, dz = THREE.MathUtils.clamp(t.z, -lim.z, lim.z) - t.z, dy = THREE.MathUtils.clamp(t.y, -2, 6) - t.y;
+    if (dx || dy || dz) { t.x += dx; t.y += dy; t.z += dz; c.x += dx; c.y += dy; c.z += dz; }
+    if (c.y < 3) c.y = 3; // nunca por baixo/encostada ao tampo
+  }
 }

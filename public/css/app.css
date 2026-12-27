@@ -195,3 +195,5 @@ button, select, input { font: inherit; color: inherit; }
 }
 
 .tag-solta { color: #f0a040; font-size: 11px; border: 1px solid #f0a04066; border-radius: 6px; padding: 0 5px; }
+
+.part-btn small.pinos { display: block; color: var(--muted); font-size: 11px; margin-top: 1px; }

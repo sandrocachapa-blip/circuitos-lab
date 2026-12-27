@@ -100,7 +100,7 @@ function prepare(el, idx) {
 
     case 'LOGIC': { // CI de portas lógicas 74HC (14 pinos). params: { fn, gates: [[[entradas], saída], ...] } (pinos 1..14)
       const P = k => n[k - 1], VCC = P(14), GND = P(7);
-      const F = { AND: a => a.every(Boolean), OR: a => a.some(Boolean), NAND: a => !a.every(Boolean), NOR: a => !a.some(Boolean), XOR: a => a.filter(Boolean).length % 2 === 1, NOT: a => !a[0] }[p.fn];
+      const F = { AND: a => a.every(Boolean), OR: a => a.some(Boolean), NAND: a => !a.every(Boolean), NOR: a => !a.some(Boolean), XOR: a => a.filter(Boolean).length % 2 === 1, XNOR: a => a.filter(Boolean).length % 2 === 0, NOT: a => !a[0], BUF: a => !!a[0] }[p.fn];
       return { ...base, out: p.gates.map(() => false),
         vcc(S) { return S.v(VCC) - S.v(GND); },
         stamp(S) {
@@ -112,6 +112,19 @@ function prepare(el, idx) {
           this.out = p.gates.map(([ins]) => F(ins.map(i => S.v(P(i)) - S.v(GND) > vcc / 2)));
         },
         report(S) { return { estado: this.vcc(S) > 2 ? `saídas: ${this.out.map(b => (b ? 1 : 0)).join(' ')}` : 'sem alimentação', i: 0, v: this.vcc(S) }; } };
+    }
+
+    case 'DIG': { // CI digital genérico com estado (contadores, descodificadores, JK, registos). params: { model }
+      const M = DIG_MODELS[p.model], P = k => n[k - 1], VCC = P(M.vcc), GND = P(M.gnd);
+      return { ...base, st: M.init(), o: {},
+        vcc(S) { return S.v(VCC) - S.v(GND); },
+        stamp(S) { S.g(VCC, GND, 1 / 200000); const on = this.vcc(S) > 2;
+          for (const pin of M.outs) { const hi = !!this.o[pin];
+            if (!on) S.g(P(pin), GND, 1e-10);
+            else if (M.od) S.g(P(pin), GND, hi ? 1e-10 : 1 / 30); // coletor aberto: 0 = puxa ao −, 1 = solto
+            else S.g(P(pin), hi ? VCC : GND, 1 / 50); } },
+        accept(S) { const vcc = this.vcc(S); if (vcc <= 2) return; const hi = pin => S.v(P(pin)) - S.v(GND) > vcc / 2; this.o = M.step(this.st, hi); },
+        report(S) { return { estado: this.vcc(S) > 2 ? M.estado(this.st, this.o) : 'sem alimentação', i: 0, v: this.vcc(S) }; } };
     }
 
     case 'DFF': { // 74HC74: 2 flip-flops D. ffs: [{d, clk, pre, clr, q, nq}] (pinos 1..14)
@@ -355,6 +368,43 @@ function solve(A, b, n) { // eliminação de Gauss com pivotagem parcial (A é n
 }
 
 // ---------------------------------------------------------------- simulador
+// ---------- modelos dos CI digitais com estado (DIG) ----------
+const bits = (v, pins) => Object.fromEntries(pins.map((pin, k) => [pin, !!(v >> k & 1)]));
+const SEG7 = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'cdefg', 'abc', 'abcdefg', 'abcfg'];
+export const DIG_MODELS = {
+  c90: { vcc: 5, gnd: 10, outs: [12, 9, 8, 11], init: () => ({ a: 0, b: 0, pa: false, pb: false }), // contador de décadas
+    step(s, hi) { const ca = hi(14), cb = hi(1);
+      if (hi(6) && hi(7)) { s.a = 1; s.b = 4; } else if (hi(2) && hi(3)) { s.a = 0; s.b = 0; }
+      else { if (s.pa && !ca) s.a ^= 1; if (s.pb && !cb) s.b = (s.b + 1) % 5; }
+      s.pa = ca; s.pb = cb; return { 12: !!s.a, ...bits(s.b, [9, 8, 11]) }; },
+    estado: s => `conta ${s.a + 2 * s.b} (QA=${s.a})` },
+  c93: { vcc: 5, gnd: 10, outs: [12, 9, 8, 11], init: () => ({ a: 0, b: 0, pa: false, pb: false }), // contador binário de 4 bits
+    step(s, hi) { const ca = hi(14), cb = hi(1);
+      if (hi(2) && hi(3)) { s.a = 0; s.b = 0; } else { if (s.pa && !ca) s.a ^= 1; if (s.pb && !cb) s.b = (s.b + 1) % 8; }
+      s.pa = ca; s.pb = cb; return { 12: !!s.a, ...bits(s.b, [9, 8, 11]) }; },
+    estado: s => `conta ${s.a + 2 * s.b} (QA=${s.a})` },
+  c107: { vcc: 14, gnd: 7, outs: [3, 2, 5, 6], init: () => ({ q: [false, false], p: [false, false] }), // 2× flip-flop JK (flanco descendente)
+    step(s, hi) { [[1, 4, 12, 13], [8, 11, 9, 10]].forEach(([j, k, clk, clr], i) => { const c = hi(clk);
+        if (!hi(clr)) s.q[i] = false; else if (s.p[i] && !c) { const J = hi(j), K = hi(k); s.q[i] = J && K ? !s.q[i] : J ? true : K ? false : s.q[i]; }
+        s.p[i] = c; });
+      return { 3: s.q[0], 2: !s.q[0], 5: s.q[1], 6: !s.q[1] }; },
+    estado: s => `Q1=${+s.q[0]} Q2=${+s.q[1]}` },
+  c164: { vcc: 14, gnd: 7, outs: [3, 4, 5, 6, 10, 11, 12, 13], init: () => ({ q: 0, p: false }), // registo de deslocamento 8 bits
+    step(s, hi) { const c = hi(8);
+      if (!hi(9)) s.q = 0; else if (c && !s.p) s.q = ((s.q << 1) | (hi(1) && hi(2) ? 1 : 0)) & 255;
+      s.p = c; return bits(s.q, [3, 4, 5, 6, 10, 11, 12, 13]); },
+    estado: s => `QA…QH = ${[...Array(8).keys()].map(k => s.q >> k & 1).join('')}` },
+  c138: { vcc: 16, gnd: 8, outs: [15, 14, 13, 12, 11, 10, 9, 7], init: () => ({ sel: -1 }), // descodificador 3→8 (saídas ativas a 0)
+    step(s, hi) { const en = hi(6) && !hi(4) && !hi(5); s.sel = en ? (hi(1) ? 1 : 0) + (hi(2) ? 2 : 0) + (hi(3) ? 4 : 0) : -1;
+      return Object.fromEntries([15, 14, 13, 12, 11, 10, 9, 7].map((pin, k) => [pin, k !== s.sel])); },
+    estado: s => s.sel < 0 ? 'desativado (G1=1, G2A=G2B=0 para ativar)' : `saída Y${s.sel} ativa (0)` },
+  c47: { vcc: 16, gnd: 8, outs: [13, 12, 11, 10, 9, 15, 14], od: true, init: () => ({ on: '' }), // BCD → 7 seg (ânodo comum, saídas a 0)
+    step(s, hi) { const v = (hi(7) ? 1 : 0) + (hi(1) ? 2 : 0) + (hi(2) ? 4 : 0) + (hi(6) ? 8 : 0);
+      s.on = !hi(3) ? 'abcdefg' : !hi(4) ? '' : (SEG7[v] || ''); s.v = v;
+      return Object.fromEntries(Object.entries({ a: 13, b: 12, c: 11, d: 10, e: 9, f: 15, g: 14 }).map(([sg, pin]) => [pin, !s.on.includes(sg)])); },
+    estado: s => `mostra ${s.v ?? 0} (segmentos ${s.on || '—'})` },
+};
+
 export class Simulator {
   constructor(netlist) {
     this.ground = netlist.ground ?? '0';

@@ -66,11 +66,16 @@ function icon(tipo) {
 // ------------------------------------------------------------------ paleta
 function renderPalette() {
   const grupos = {};
+  const ORDEM = ['Alimentação', 'Ligações', 'Passivos', 'Sensores', 'Semicondutores', 'Interruptores e som', 'Integrados do kit', 'Integrados 74xx — portas lógicas', 'Integrados 74xx — contadores, flip-flops e descodificadores', 'Integrados CMOS 40xx', 'Integrados analógicos e de potência', 'Extra (fora do kit)'];
+  for (const g of ORDEM) grupos[g] = [];
   for (const [tipo, def] of Object.entries(PARTS)) (grupos[def.grupo] ||= []).push(tipo);
-  st.abertos ||= store.get('cl_grupos', null) || Object.keys(grupos).filter(g => !g.includes('extra'));
+  for (const g of Object.keys(grupos)) if (!grupos[g].length) delete grupos[g];
+  const num = t => parseInt(PARTS[t].nome.replace(/^CD/, '').replace(/^74HC/, '74'), 10) || 1e9; // 7400, 7402, … por ordem
+  for (const g of Object.keys(grupos)) if (/^Integrados (74xx|CMOS)/.test(g)) grupos[g].sort((a, b) => num(a) - num(b));
+  st.abertos ||= store.get('cl_grupos2', null) || Object.keys(grupos).filter(g => !g.startsWith('Extra'));
   $('#palette').innerHTML = Object.entries(grupos).map(([g, tipos]) => { const aberto = st.abertos.includes(g) || tipos.includes(st.placing?.tipo);
-    return `<button class="group-title gbtn" data-g="${esc(g)}">${aberto ? '▾' : '▸'} ${esc(g)} <small>${tipos.length}</small></button>` + (aberto ? tipos.map(t => `<button class="part-btn${st.placing?.tipo === t ? ' on' : ''}" data-tipo="${t}" title="${esc(PARTS[t].info)}">${icon(t)}<span>${esc(PARTS[t].nome)}</span></button>`).join('') : ''); }).join('');
-  document.querySelectorAll('#palette [data-g]').forEach(b => b.onclick = () => { const g = b.dataset.g; st.abertos = st.abertos.includes(g) ? st.abertos.filter(x => x !== g) : [...st.abertos, g]; store.set('cl_grupos', st.abertos); renderPalette(); });
+    return `<button class="group-title gbtn" data-g="${esc(g)}">${aberto ? '▾' : '▸'} ${esc(g)} <small>${tipos.length}</small></button>` + (aberto ? tipos.map(t => `<button class="part-btn${st.placing?.tipo === t ? ' on' : ''}" data-tipo="${t}" title="${esc(PARTS[t].info)}">${icon(t)}<span>${esc(PARTS[t].nome)}${PARTS[t].modo === 'dip' && PARTS[t].pinos ? `<small class="pinos">${PARTS[t].pinos} pinos</small>` : ''}</span></button>`).join('') : ''); }).join('');
+  document.querySelectorAll('#palette [data-g]').forEach(b => b.onclick = () => { const g = b.dataset.g; st.abertos = st.abertos.includes(g) ? st.abertos.filter(x => x !== g) : [...st.abertos, g]; store.set('cl_grupos2', st.abertos); renderPalette(); });
 }
 $('#palette').addEventListener('click', ev => {
   const b = ev.target.closest('[data-tipo]'); if (!b) return;
@@ -302,6 +307,16 @@ $('#btnReset').onclick = () => {
 };
 
 let lastUi = 0;
+// ---- robustez: contexto WebGL perdido / erros inesperados (antes deixavam a bancada em branco)
+bench.onContextLost = () => {
+  save(); toast('A vista 3D foi interrompida pelo navegador — a recuperar…');
+  clearTimeout(st.lostT); st.lostT = setTimeout(() => { if (bench.lost) location.reload(); }, 2500);
+};
+bench.onContextRestored = () => { clearTimeout(st.lostT); bench.sync([]); bench.meshes?.clear?.(); bench.sync(st.circuit.parts); applyIdle(); toast('Vista 3D recuperada.'); };
+bench.onRenderError = () => toast('Houve um erro a desenhar a bancada. Se ficar em branco, carregue em ⟳ Vista ou recarregue a página.', 'erro');
+window.addEventListener('error', e => { if (!/ResizeObserver/.test(e.message || '')) console.warn('Erro:', e.message); });
+window.addEventListener('unhandledrejection', e => console.warn('Erro (promessa):', e.reason));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { bench.clock?.getDelta(); bench.resize?.(); } });
 bench.onFrame = dt => {
   if (!st.running || !st.sim) return;
   const step = 1e-3; let n = Math.min(Math.round(dt / step), 50);

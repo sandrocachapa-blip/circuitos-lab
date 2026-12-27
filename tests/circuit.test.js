@@ -125,3 +125,21 @@ test('todas as pilhas/baterias alimentam um LED com 220Ω (exceto 1,5V, que não
     if (tipo === 'pilha1AA') assert.equal(led.estado, 'apagado', tipo); else assert.equal(led.estado, 'aceso', `${tipo}: ${JSON.stringify(led)}`);
   }
 });
+
+test('tamanhos de breadboard: 830, 400 e 170 pontos; circuito guarda o tamanho', async () => {
+  const B = await import('../public/js/board.js');
+  const n = t => { B.setBoard(t); return B.HOLES.length; };
+  assert.equal(n('mini'), 170); assert.equal(n('meia'), 400); assert.equal(n('inteira'), 830);
+  assert.equal(B.cabeEm('meia', 'a30'), true); assert.equal(B.cabeEm('meia', 'a31'), false); assert.equal(B.cabeEm('mini', 'tp3'), false);
+  B.setBoard('meia');
+  const c = new Circuit(); assert.ok(c.add({ tipo: 'fonte', pins: ['tp3', 'tn3', 'bn3', 'bp3'], params: {} }).ok);
+  assert.ok(c.add({ tipo: 'resistencia', pins: ['a10', 'a14'], params: { r: 4700 } }).ok);
+  assert.equal(c.add({ tipo: 'resistencia', pins: ['a28', 'a33'], params: {} }).ok, false); // coluna 33 não existe
+  const data = JSON.parse(JSON.stringify(c.serialize())); assert.equal(data.board, 'meia');
+  B.setBoard('inteira'); const c2 = Circuit.load(data); assert.equal(B.TIPO, 'meia'); assert.equal(c2.parts.length, 2);
+  B.setBoard('inteira');
+});
+test('valor de resistência escrito pelo aluno', async () => {
+  const { parseOhm } = await import('../public/js/parts.js');
+  assert.equal(parseOhm('4k7'), 4700); assert.equal(parseOhm('2,2k'), 2200); assert.equal(parseOhm('1M'), 1e6); assert.equal(parseOhm('68R'), 68); assert.equal(parseOhm('abc'), null);
+});

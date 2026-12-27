@@ -6,7 +6,18 @@ export const C_VALORES = [10e-6, 100e-6];
 export const CC_VALORES = [22e-12, 100e-9];
 export const JUMPER_CORES = ['vermelho', 'preto', 'azul', 'amarelo', 'verde', 'laranja', 'branco'];
 
-export function fmtR(r) { return r >= 1e6 ? `${+(r / 1e6).toFixed(2)}MΩ` : r >= 1000 ? `${+(r / 1000).toFixed(2)}KΩ` : `${r}Ω`; }
+export function fmtR(r) { return r >= 1e6 ? `${+(r / 1e6).toFixed(2)}MΩ` : r >= 1000 ? `${+(r / 1000).toFixed(2)}KΩ` : `${+(+r).toFixed(2)}Ω`; }
+/** Lê um valor de resistência escrito pelo aluno: 470, 4k7, 4,7k, 2.2 kΩ, 1M, 2M2, 68R, 100 ohm. Devolve ohms ou null. */
+export function parseOhm(txt) {
+  let t = String(txt ?? '').trim().toLowerCase().replace(/\s+/g, '').replace(/ohms?|Ω|ω/g, '').replace(',', '.');
+  if (!t) return null;
+  const m = t.match(/^(\d*\.?\d*)([rkm])(\d*)$/) || t.match(/^(\d*\.?\d+)()()$/);
+  if (!m) return null;
+  const [, a, u, b] = m; const mult = { r: 1, k: 1e3, m: 1e6, '': 1 }[u];
+  const num = b ? parseFloat(`${a || '0'}.${b}`) : parseFloat(a);
+  const v = num * mult;
+  return Number.isFinite(v) && v >= 0.1 && v <= 1e8 ? +v.toPrecision(4) : null;
+}
 export function fmtC(c) { return c >= 1e-6 ? `${+(c * 1e6).toFixed(2)}µF` : c >= 1e-9 ? `${+(c * 1e9).toFixed(1)}nF` : `${+(c * 1e12).toFixed(0)}pF`; }
 export function ldrR(luz) { return 10 ** (6 - 3 * luz / 100); }
 export function ntcR(temp) { return 10000 * Math.exp(3950 * (1 / (temp + 273.15) - 1 / 298.15)); }

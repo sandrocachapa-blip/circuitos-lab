@@ -1,8 +1,9 @@
 // Circuitos Lab — interface: montagem, simulação ao vivo, instrumentos, lições, esquema e alunos.
 import { Bench } from './scene.js';
 import { Circuit } from './circuit.js';
-import { PARTS, PIN_NOMES, R_VALORES, C_VALORES, CC_VALORES, JUMPER_CORES, fmtR, fmtC, autoPins, ldrR, ntcR, resistorBands, isBateria, BATERIAS } from './parts.js';
-import { netOf, holesInNet, describeNet, hole, holeAt } from './board.js';
+import { PARTS, PIN_NOMES, R_VALORES, C_VALORES, CC_VALORES, JUMPER_CORES, fmtR, fmtC, autoPins, ldrR, ntcR, resistorBands, isBateria, BATERIAS, parseOhm } from './parts.js';
+import { netOf, holesInNet, describeNet, hole, holeAt, BREADBOARDS, setBoard, cabeEm } from './board.js';
+import * as BB from './board.js';
 import { Simulator, LED_CORES } from './sim.js';
 import { LESSONS, SOLUCOES, tabelaVerdade } from './lessons.js';
 import { medirResistencia, fmtOhm } from './instruments.js';
@@ -80,8 +81,9 @@ function renderPalette() {
   const num = t => parseInt(PARTS[t].nome.replace(/^CD/, '').replace(/^74HC/, '74'), 10) || 1e9; // 7400, 7402, … por ordem
   for (const g of Object.keys(grupos)) if (/^Integrados (74xx|CMOS)/.test(g)) grupos[g].sort((a, b) => num(a) - num(b));
   st.abertos ||= store.get('cl_grupos3', null) || Object.keys(grupos);
-  $('#palette').innerHTML = Object.entries(grupos).map(([g, tipos]) => { const aberto = st.abertos.includes(g) || tipos.includes(st.placing?.tipo);
+  $('#palette').innerHTML = `<label class="bb-size">Breadboard <select id="bbSize">${Object.entries(BREADBOARDS).map(([k, b]) => `<option value="${k}"${BB.TIPO === k ? ' selected' : ''}>${b.nome}</option>`).join('')}</select></label>` + Object.entries(grupos).map(([g, tipos]) => { const aberto = st.abertos.includes(g) || tipos.includes(st.placing?.tipo);
     return `<button class="group-title gbtn" data-g="${esc(g)}">${aberto ? '▾' : '▸'} ${esc(g)} <small>${tipos.length}</small></button>` + (aberto ? tipos.map(t => `<button class="part-btn${st.placing?.tipo === t ? ' on' : ''}" data-tipo="${t}" title="${esc(PARTS[t].info)}">${icon(t)}<span>${esc(PARTS[t].nome)}${PARTS[t].modo === 'dip' && PARTS[t].pinos ? `<small class="pinos">${PARTS[t].pinos} pinos</small>` : ''}</span></button>`).join('') : ''); }).join('');
+  $('#bbSize').onchange = e => mudarBreadboard(e.target.value);
   document.querySelectorAll('#palette [data-g]').forEach(b => b.onclick = () => { const g = b.dataset.g; st.abertos = st.abertos.includes(g) ? st.abertos.filter(x => x !== g) : [...st.abertos, g]; store.set('cl_grupos3', st.abertos); renderPalette(); });
 }
 $('#palette').addEventListener('click', ev => {
@@ -102,7 +104,8 @@ function renderOptions() {
   if (!pl) { bar.hidden = true; return; }
   const sel = (key, vals, fmt) => `<select data-opt="${key}">${vals.map(v => `<option value="${v}"${pl.params[key] == v ? ' selected' : ''}>${fmt(v)}</option>`).join('')}</select>`;
   let html = `<b>${esc(PARTS[pl.tipo].nome)}</b>`;
-  if (pl.tipo === 'resistencia') html += sel('r', R_VALORES, fmtR);
+  const rList = v => R_VALORES.includes(+v) ? R_VALORES : [...R_VALORES, +v].sort((a, b) => a - b);
+  if (pl.tipo === 'resistencia') html += sel('r', rList(pl.params.r), fmtR) + `<input class="rcustom" data-rcustom placeholder="ou escreva: 4k7" title="Escreva qualquer valor: 470, 4k7, 2,2k, 1M, 68R" size="9">`;
   if (pl.tipo === 'led') html += sel('cor', Object.keys(LED_CORES).filter(c => !c.startsWith('rgb')), c => c);
   if (pl.tipo === 'eletrolitico') html += sel('c', C_VALORES, fmtC);
   if (pl.tipo === 'ceramico') html += sel('c', CC_VALORES, fmtC);
@@ -111,6 +114,10 @@ function renderOptions() {
   bar.innerHTML = html; bar.hidden = false;
   bar.querySelectorAll('[data-opt]').forEach(s => s.addEventListener('change', () => {
     const k = s.dataset.opt; pl.params[k] = isNaN(+s.value) ? s.value : +s.value; store.set(`cl_last_${pl.tipo}`, { [k]: pl.params[k] });
+  }));
+  bar.querySelectorAll('[data-rcustom]').forEach(inp => inp.addEventListener('change', () => {
+    const v = parseOhm(inp.value); if (!v) { toast('Valor inválido. Exemplos: 470, 4k7, 2,2k, 1M, 68R.', 'erro'); return; }
+    pl.params.r = v; store.set(`cl_last_${pl.tipo}`, { r: v }); renderOptions(); toast(`Resistência de ${fmtR(v)} pronta a colocar.`);
   }));
   $('#optCancel').onclick = cancelPlacing;
 }
@@ -219,6 +226,7 @@ function onClick({ hole: h, partId }) {
   if (pl) {
     const def = PARTS[pl.tipo];
     if (!h && def.modo !== 'fonte') return;
+    if (def.modo === 'fonte' && !BB.RAIL_COLS.length) { toast('A breadboard mini não tem calhas + e −, por isso a fonte HW-131 não encaixa. Use uma pilha (ex.: 3× AA ou USB 5V) ligada com fios, ou mude para a breadboard meia ou inteira.', 'erro'); return; }
     if (def.modo === 'dois' && !pl.first) { pl.first = h; hint(); return; }
     const pins = def.modo === 'dois' ? [pl.first, h] : autoPins(pl.tipo, h);
     const r = st.circuit.add({ tipo: pl.tipo, pins, params: { ...pl.params } });
@@ -274,7 +282,7 @@ $('#btnUndo').onclick = undo; $('#btnRedo').onclick = redo;
 $('#btnLimpar').onclick = () => { if (!st.circuit.parts.length) return; stopSimIfRunning(); if (st.guide) stopGuide(); st.circuit.clear(); select(null); changed(); toast('Breadboard limpa. Carregue em ↶ para anular.'); };
 
 function changed() {
-  st.ver++;
+  st.ver++; if (st._palBoard !== BB.TIPO) { st._palBoard = BB.TIPO; renderPalette(); }
   bench.sync(st.circuit.parts); sch.render(st.lastResult, st.selected);
   if (st.running) rebuildSim();
   else applyIdle();
@@ -387,7 +395,7 @@ function renderProps() {
   const def = PARTS[p.tipo], nomes = PIN_NOMES[p.tipo];
   const sel = (key, vals, fmt, label) => `<label>${label}<select data-param="${key}">${vals.map(v => `<option value="${v}"${p.params[key] == v ? ' selected' : ''}>${fmt(v)}</option>`).join('')}</select></label>`;
   let ctl = '';
-  if (p.tipo === 'resistencia') { const fx = faixasDoValor(p.params.r, 5); ctl += sel('r', R_VALORES, fmtR, 'Valor') + `<div style="text-align:center">${resistorSVG(fx, 230)}</div><div class="netinfo">Cores: ${fx.join(' – ')}</div>`; }
+  if (p.tipo === 'resistencia') { const fx = faixasDoValor(p.params.r, 5); ctl += sel('r', R_VALORES.includes(+p.params.r) ? R_VALORES : [...R_VALORES, +p.params.r].sort((a, b) => a - b), fmtR, 'Valor') + `<label>Outro valor<input class="rcustom" data-rcustomp placeholder="ex.: 4k7, 2,2k, 1M" value=""></label><div style="text-align:center">${resistorSVG(fx, 230)}</div><div class="netinfo">Cores: ${fx.join(' – ')}</div>`; }
   if (p.tipo === 'led') ctl += sel('cor', Object.keys(LED_CORES).filter(c => !c.startsWith('rgb')), c => c, 'Cor');
   if (p.tipo === 'eletrolitico') ctl += sel('c', C_VALORES, fmtC, 'Capacidade');
   if (p.tipo === 'ceramico') ctl += sel('c', CC_VALORES, fmtC, 'Capacidade');
@@ -412,6 +420,10 @@ function renderProps() {
   }));
   $('#pDel').onclick = () => { st.circuit.remove(p.id); select(null); changed(); };
   box.querySelectorAll('[data-ponta]').forEach(b => b.onclick = () => togglePonta(p, +b.dataset.ponta));
+  box.querySelectorAll('[data-rcustomp]').forEach(inp => inp.addEventListener('change', () => {
+    const v = parseOhm(inp.value); if (!v) { toast('Valor inválido. Exemplos: 470, 4k7, 2,2k, 1M, 68R.', 'erro'); return; }
+    p.params.r = v; changed(); toast(`Resistência mudada para ${fmtR(v)}.`);
+  }));
   if ($('#pFix')) $('#pFix').onclick = () => { delete p.params.queimado; if (st.running) rebuildSim(); changed(); };
   renderPropsLive();
 }
@@ -572,7 +584,7 @@ async function marcar(id, nota = null, registado = false) {
 // ------------------------------------------------------------------ treino guiado
 function startGuide(id) {
   const go = () => {
-    stopSimIfRunning(); st.circuit.clear(); st.circuito = { id: null, nome: '' }; select(null);
+    stopSimIfRunning(); st.circuit.clear(); st.circuito = { id: null, nome: '' }; select(null); if (BB.TIPO !== 'inteira') { setBoard('inteira'); renderPalette(); }
     st.guide = { id, passos: passosDaLicao(id), k: 0, usados: new Set(), msg: '' };
     changed(); closeSheets(); if (st.view !== '3d') setView('3d'); renderGuide();
   };
@@ -691,7 +703,7 @@ function printGuide(P) {
 
 function loadSolution(id) {
   if (st.guide) stopGuide();
-  stopSimIfRunning(); st.circuit.clear(); st.circuit.add({ tipo: 'fonte', pins: autoPins('fonte') });
+  stopSimIfRunning(); st.circuit.clear(); if (BB.TIPO !== 'inteira') { setBoard('inteira'); renderPalette(); } st.circuit.add({ tipo: 'fonte', pins: autoPins('fonte') });
   for (const [tipo, pins, params] of SOLUCOES[id]) st.circuit.add({ tipo, pins: typeof pins === 'string' ? autoPins(tipo, pins) : pins, params });
   select(null); changed(); sch.fit(); toast('Solução montada. Carregue em ▶ Simular.');
 }
@@ -969,3 +981,16 @@ $('#btnFoto').onclick = () => {
     });
   });
 };
+
+// ------------------------------------------------------------------ tamanho da breadboard
+function mudarBreadboard(tipo, { silencioso = false } = {}) {
+  if (tipo === BB.TIPO) return true;
+  const fora = st.circuit.parts.filter(p => !p.pins.every(h => cabeEm(tipo, h)));
+  if (fora.length) {
+    if (!silencioso) toast(`Não cabe: ${fora.length} peça${fora.length > 1 ? 's' : ''} ficaria${fora.length > 1 ? 'm' : ''} fora da breadboard ${BREADBOARDS[tipo].nome.toLowerCase()}${BREADBOARDS[tipo].rails ? '' : ' (que não tem calhas + e −)'}. Mova ou apague essas peças primeiro.`, 'erro');
+    renderPalette(); return false;
+  }
+  stopSimIfRunning(); setBoard(tipo); bench.sync(st.circuit.parts); select(null); changed();
+  if (!silencioso) toast(`Breadboard ${BREADBOARDS[tipo].nome.toLowerCase()}.${BREADBOARDS[tipo].rails ? '' : ' Sem calhas: alimente com uma pilha ligada com fios.'}`);
+  renderPalette(); return true;
+}

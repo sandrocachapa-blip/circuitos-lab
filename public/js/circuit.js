@@ -1,5 +1,5 @@
 // Modelo do circuito montado na breadboard: peças, furos ocupados e geração da netlist.
-import { hole, netOf } from './board.js';
+import { hole, netOf, setBoard, TIPO } from './board.js';
 import { PARTS, toElements, isBateria } from './parts.js';
 
 export class Circuit {
@@ -77,9 +77,10 @@ export class Circuit {
     return { ground, elements };
   }
 
-  serialize() { return { versao: 1, layout: this.layout, parts: this.parts.map(p => ({ id: p.id, tipo: p.tipo, pins: p.pins, params: { ...p.params, queimado: undefined } })) }; }
+  serialize() { return { versao: 1, board: TIPO, layout: this.layout, parts: this.parts.map(p => ({ id: p.id, tipo: p.tipo, pins: p.pins, params: { ...p.params, queimado: undefined } })) }; }
 
   static load(data) {
+    setBoard(data?.board || 'inteira');
     const c = new Circuit();
     for (const p of data?.parts || []) c.add(p);
     c.layout = { ...(data?.layout || {}) };

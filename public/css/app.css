@@ -208,3 +208,9 @@ button, select, input { font: inherit; color: inherit; }
 .aj-item { border: 1px solid var(--line); border-left: 4px solid #666; border-radius: 10px; padding: 10px 12px; margin: 8px 0; background: var(--bg); }
 .aj-item.erro { border-left-color: #e5484d; } .aj-item.aviso { border-left-color: #f0a040; } .aj-item.info { border-left-color: #4a90e2; } .aj-item.ok { border-left-color: #3cc46a; }
 .aj-item p { margin: 6px 0; color: var(--text); line-height: 1.45; font-size: 14px; }
+
+.rcustom { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 14px; }
+.props label .rcustom { width: 100%; box-sizing: border-box; margin-top: 4px; }
+
+.bb-size { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 4px 10px; font-size: 13px; color: var(--muted); }
+.bb-size select { background: var(--bg); color: var(--gold2); border: 1px solid #3a3222; border-radius: 8px; padding: 5px 6px; font: inherit; font-size: 13px; }

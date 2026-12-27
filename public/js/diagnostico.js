@@ -1,5 +1,5 @@
 // Ajuda: analisa o circuito montado e explica o que está mal e como resolver.
-import { hole, holeAt, netOf } from './board.js';
+import { hole, holeAt, netOf, RAIL_COLS } from './board.js';
 import { PARTS, PIN_NOMES, LOGIC_ICS, BATERIAS, isBateria, fmtR } from './parts.js';
 import { Simulator } from './sim.js';
 
@@ -59,7 +59,7 @@ export function diagnosticar(circuit) {
     const x = hole(h); if (!x?.rail || FIOS.has(p.tipo) && p.params.soltas?.[p.pins.indexOf(h)]) return; const n = net(h);
     if (!POS.has(n) && !NEG.has(n) && fontes.length && !avisadas.has(x.rail)) { avisadas.add(x.rail);
       const alvo = { tp: 'bp', tn: 'bn', bp: 'tp', bn: 'tn' }[x.rail];
-      add('erro', `A ${furo(h).replace(/ \(col.*/, '')} não tem alimentação`, `Há uma ligação na ${furo(h)}, mas essa calha não está ligada à fonte/pilha. As calhas de cima e de baixo são separadas: ligue-as com um jumper (ex.: ${x.rail.toUpperCase()}61 → ${alvo.toUpperCase()}61) — vermelho para o +, preto para o −.`, [h]); }
+      add('erro', `A ${furo(h).replace(/ \(col.*/, '')} não tem alimentação`, `Há uma ligação na ${furo(h)}, mas essa calha não está ligada à fonte/pilha. As calhas de cima e de baixo são separadas: ligue-as com um jumper (ex.: ${x.rail.toUpperCase()}${RAIL_COLS.at(-1)} → ${alvo.toUpperCase()}${RAIL_COLS.at(-1)}) — vermelho para o +, preto para o −.`, [h]); }
   });
 
   // fios

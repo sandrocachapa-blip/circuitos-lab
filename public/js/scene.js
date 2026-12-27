@@ -1,7 +1,7 @@
 // Circuitos Lab — bancada 3D (Three.js): breadboard, peças, realces e estado da simulação.
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { HOLES, BOARD, RAILS, hole, nearestHole } from './board.js';
+import { HOLES, BOARD, RAILS, RAIL_COLS, COLS, TIPO, hole, nearestHole } from './board.js';
 import { resistorBands, fmtC } from './parts.js';
 import { LED_CORES } from './sim.js';
 
@@ -153,7 +153,7 @@ function dipBody(part, label, sub) {
 
 function offboard(part, buildBody, termOffsets) { // pilhas e motor: corpo fora da breadboard, fios até aos furos
   const g = new THREE.Group(); const { a, b, m } = twoPin(part);
-  const side = m.z <= 0 ? -1 : 1; const pos = V(m.x, 0, side * 15.5);
+  const side = m.z <= 0 ? -1 : 1; const pos = V(m.x, 0, side * (BOARD.depth / 2 + 5.2));
   const body = buildBody(side); body.position.copy(pos); g.add(body);
   [a, b].forEach((p, k) => {
     const t = pos.clone().add(termOffsets[k](side));
@@ -448,29 +448,37 @@ export class Bench {
     this.scene.fog = new THREE.Fog(0x0d0e10, 140, 320); this.scene.background = new THREE.Color(0x0d0e10);
   }
 
+  /** Refaz a breadboard (quando muda de tamanho). */
+  rebuildBoard() {
+    for (const o of [this.boardBody, this.top]) if (o) { this.scene.remove(o); o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); }
+    this._buildBoard(); for (const [, m] of this.meshes) this.partsGroup.remove(m.group); this.meshes.clear();
+    this.setView(this.view === 'top' ? 'top' : '3d');
+  }
+
   _buildBoard() {
-    const S = 48, W = BOARD.width, D = BOARD.depth;
+    this._boardTipo = TIPO;
+    const S = 48, W = BOARD.width, D = BOARD.depth, x0 = BOARD.x0, temCalhas = RAIL_COLS.length > 0, ex = (COLS - 1) / 2;
     const px = x => (x + W / 2) * S, pz = z => (z + D / 2) * S;
     const tex = canvasTex(W * S, Math.round(D * S), (g, w, h) => {
       g.fillStyle = '#f4f2ec'; g.fillRect(0, 0, w, h);
       g.fillStyle = '#dcd8cd'; g.fillRect(0, pz(-0.55), w, 1.1 * S);
       g.fillStyle = '#c9c4b8'; g.fillRect(0, pz(-0.06), w, 0.12 * S);
-      g.fillStyle = '#e6e2d8'; [-6.9, 6.9].forEach(z => g.fillRect(0, pz(z) - 3, w, 6));
-      const line = (z, col) => { g.strokeStyle = col; g.lineWidth = 5; g.beginPath(); g.moveTo(px(-31), pz(z)); g.lineTo(px(31), pz(z)); g.stroke(); };
-      line(-9.65, '#e0444a'); line(-7.35, '#3d72d8'); line(7.35, '#3d72d8'); line(9.65, '#e0444a');
+      if (temCalhas) { g.fillStyle = '#e6e2d8'; [-6.9, 6.9].forEach(z => g.fillRect(0, pz(z) - 3, w, 6)); }
+      const line = (z, col) => { g.strokeStyle = col; g.lineWidth = 5; g.beginPath(); g.moveTo(px(-ex), pz(z)); g.lineTo(px(ex), pz(z)); g.stroke(); };
+      if (temCalhas) { line(-9.65, '#e0444a'); line(-7.35, '#3d72d8'); line(7.35, '#3d72d8'); line(9.65, '#e0444a'); }
       for (const hh of HOLES) {
         const s = 0.46 * S, x = px(hh.x) - s / 2, y = pz(hh.z) - s / 2;
         g.fillStyle = '#c8c3b7'; g.fillRect(x - 3, y - 3, s + 6, s + 6);
         g.fillStyle = '#2c2c2e'; g.fillRect(x, y, s, s); g.fillStyle = '#4a4a4c'; g.fillRect(x, y, s, 3);
       }
       g.fillStyle = '#8f8b82'; g.font = `600 ${0.52 * S}px Arial`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      for (let c = 1; c <= 63; c++) if (c === 1 || c % 5 === 0) { g.fillText(String(c), px(c - 32), pz(-6.55)); g.fillText(String(c), px(c - 32), pz(6.55)); }
-      'abcdefghij'.split('').forEach((r, k) => { const z = [-5.5, -4.5, -3.5, -2.5, -1.5, 1.5, 2.5, 3.5, 4.5, 5.5][k]; g.fillText(r, px(-32.35), pz(z)); g.fillText(r, px(32.35), pz(z)); });
+      for (let c = 1; c <= COLS; c++) if (c === 1 || c % 5 === 0) { g.fillText(String(c), px(c - x0), pz(-6.55)); g.fillText(String(c), px(c - x0), pz(6.55)); }
+      'abcdefghij'.split('').forEach((r, k) => { const z = [-5.5, -4.5, -3.5, -2.5, -1.5, 1.5, 2.5, 3.5, 4.5, 5.5][k]; g.fillText(r, px(-ex - 1.35), pz(z)); g.fillText(r, px(ex + 1.35), pz(z)); });
       g.font = `700 ${0.8 * S}px Arial`;
-      for (const [k, info] of Object.entries(RAILS)) { g.fillStyle = info.sinal === '+' ? '#e0444a' : '#3d72d8'; [-32.2, 32.2].forEach(x => g.fillText(info.sinal === '+' ? '+' : '−', px(x), pz(info.z))); }
+      if (temCalhas) for (const [k, info] of Object.entries(RAILS)) { g.fillStyle = info.sinal === '+' ? '#e0444a' : '#3d72d8'; [-ex - 1.2, ex + 1.2].forEach(x => g.fillText(info.sinal === '+' ? '+' : '−', px(x), pz(info.z))); }
     });
     const body = mesh(new THREE.BoxGeometry(W, BOARD.height, D), new THREE.MeshStandardMaterial({ color: 0xeeeae1, roughness: 0.7 }));
-    body.position.y = -BOARD.height / 2; this.scene.add(body);
+    body.position.y = -BOARD.height / 2; this.scene.add(body); this.boardBody = body;
     this.top = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75 }));
     this.top.rotation.x = -Math.PI / 2; this.top.position.y = 0.003; this.top.receiveShadow = true; this.scene.add(this.top);
   }
@@ -486,10 +494,10 @@ export class Bench {
     const vf = THREE.MathUtils.degToRad(this.camera.fov / 2), hf = Math.atan(Math.tan(vf) * aspect);
     let need, dir;
     if (portrait) { // telemóvel na vertical: breadboard ao alto
-      need = Math.max(36 / Math.tan(vf), 13.5 / Math.tan(hf));
+      need = Math.max((BOARD.width / 2 + 3) / Math.tan(vf), (BOARD.depth / 2 + 3.2) / Math.tan(hf));
       dir = v === 'top' ? V(0.001, 1, 0) : V(0.42, 0.9, 0).normalize();
     } else {
-      need = Math.max(38 / Math.tan(hf), 19 / Math.tan(vf));
+      need = Math.max((BOARD.width / 2 + 5) / Math.tan(hf), (BOARD.depth / 2 + 8.7) / Math.tan(vf));
       dir = v === 'top' ? V(0, 1, 0.001) : V(0, 0.78, 0.62).normalize();
     }
     this.camera.up.set(portrait && v === 'top' ? -1 : 0, portrait && v === 'top' ? 0 : 1, 0);
@@ -500,6 +508,7 @@ export class Bench {
 
   /** Atualiza as malhas para refletir as peças do circuito (reconstrói só as que mudaram). */
   sync(parts) {
+    if (this._boardTipo !== TIPO) this.rebuildBoard();
     const ids = new Set(parts.map(p => p.id));
     for (const [id, m] of this.meshes) if (!ids.has(id)) { this.partsGroup.remove(m.group); this.meshes.delete(id); }
     for (const p of parts) {
@@ -633,7 +642,7 @@ export class Bench {
   snapshot() { this.renderer.render(this.scene, this.camera); return this.renderer.domElement.toDataURL('image/png'); }
   /** Impede que a câmara saia da bancada (pan/zoom) — evitava o ecrã todo branco ou vazio. */
   _clampCam() {
-    const t = this.controls.target, c = this.camera.position, lim = { x: 42, z: 26 };
+    const t = this.controls.target, c = this.camera.position, lim = { x: BOARD.width / 2 + 9, z: BOARD.depth / 2 + 16 };
     const dx = THREE.MathUtils.clamp(t.x, -lim.x, lim.x) - t.x, dz = THREE.MathUtils.clamp(t.z, -lim.z, lim.z) - t.z, dy = THREE.MathUtils.clamp(t.y, -2, 6) - t.y;
     if (dx || dy || dz) { t.x += dx; t.y += dy; t.z += dz; c.x += dx; c.y += dy; c.z += dz; }
     if (c.y < 3) c.y = 3; // nunca por baixo/encostada ao tampo

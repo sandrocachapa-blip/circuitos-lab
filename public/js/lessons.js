@@ -335,6 +335,13 @@ export const LESSONS = [
     teoria: 'O inversor troca 0 por 1 e 1 por 0 (Ā). Ex.: uma luz de presença que acende quando NÃO há luz do dia.',
     verificar: c => portaLogica(c, 'hc04', ([a]) => !a, 1) },
 
+  { id: 'l49-nand', titulo: '49. Porta NÃO-E (NAND) — 7400', nivel: 'Intermédio',
+    objetivo: 'O LED está aceso e só apaga quando os DOIS botões estão premidos.',
+    passos: ['Coloque o 7400 (74HC00) com o pino 1 na linha e. Pino 14 ao +, pino 7 ao −.', 'Botão A do + para o pino 1; botão B do + para o pino 2.',
+      'Resistência de 10K de cada entrada (pinos 1 e 2) ao − (pull-down).', 'Saída (pino 3) → resistência 1K → LED → −.', 'Simule, prima os botões e gere a tabela de verdade em Instrumentos. Compare com a da porta AND (lição 16).'],
+    teoria: 'NAND = AND seguido de NOT: (A·B)\u0305. Tabela: 0·0→1, 0·1→1, 1·0→1, 1·1→0. É a porta mais usada em eletrónica digital porque é universal: com portas NAND faz-se qualquer outra (NOT, AND, OR…). O 7400 tem 4 portas NAND de 2 entradas.',
+    verificar: c => portaLogica(c, 'hc00', ([a, b]) => !(a && b), 2) },
+
   // ======================= NOVAS AULAS =======================
   { id: 'l19-serie', titulo: '19. LEDs em série', nivel: 'Básico',
     objetivo: 'Acender dois LEDs vermelhos em série com uma só resistência de 220Ω.',
@@ -746,6 +753,7 @@ export const SOLUCOES = {
     ['resistencia', ['h21', 'bp27'], { r: 1000 }], ['resistencia', ['i21', 'i22'], { r: 10000 }], ['jumper', ['j22', 'b21'], { cor: 'amarelo' }],
     ['eletrolitico', ['c21', 'tn22'], { c: 100e-6 }], ['resistencia', ['b22', 'b30']], ['led', ['a30', 'a32']], ['jumper', ['b32', 'tn33'], { cor: 'preto' }]],
 };
+SOLUCOES['l49-nand'] = SOLUCOES['l16-and'].map(([t, p, q]) => [t === 'hc08' ? 'hc00' : t, p, t === 'led' ? { cor: 'vermelho' } : q]);
 SOLUCOES['l17-or'] = SOLUCOES['l16-and'].map(([t, p, q]) => [t === 'hc08' ? 'hc32' : t, p, t === 'led' ? { cor: 'amarelo' } : q]);
 
 // ---- soluções das novas aulas

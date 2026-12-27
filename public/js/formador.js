@@ -12,7 +12,7 @@ const TITULO = Object.fromEntries([...LESSONS.map(l => [l.id, l.titulo]), ...PAC
 const curto = id => { const p = PACOTES.find(x => x.licoes.includes(id) || `q-${x.id}` === id); return id.startsWith('q-') ? `Q${p.id.slice(1)}` : `${p.id.slice(1)}.${p.licoes.indexOf(id) + 1}`; };
 
 async function api(acao, body = {}) {
-  const r = await fetch('/api/formador', { method: 'POST', headers: { 'content-type': 'application/json', ...(st.token ? { authorization: `Bearer ${st.token}` } : {}) }, body: JSON.stringify({ acao, ...body }) });
+  const r = await fetch(`${/appassets\.androidplatform\.net$/.test(location.hostname) ? 'https://circuitos-lab-chi.vercel.app' : ''}/api/formador`, { method: 'POST', headers: { 'content-type': 'application/json', ...(st.token ? { authorization: `Bearer ${st.token}` } : {}) }, body: JSON.stringify({ acao, ...body }) });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && acao !== 'entrar' && acao !== 'mudarPin') { sair(true); throw new Error(j.erro || 'Sessão expirada'); }
   if (!r.ok) throw new Error(j.erro || `Erro ${r.status}`);
@@ -193,12 +193,13 @@ function exportarCSV() {
     ...PACOTES.map(p => a.prog.get(`q-${p.id}`)?.nota ?? ''), a.falhas, a.circuitos, dataPT(a.ultimo_acesso)]);
   const csv = '\ufeff' + [cab, ...linhas].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(sep)).join('\r\n');
   const nome = `Circuitos Lab - progresso${st.turma.startsWith('__') ? '' : ` - ${st.turma}`}.csv`;
+  if (window.AndroidApp?.saveFile) { window.AndroidApp.saveFile(nome, 'text/csv', btoa(unescape(encodeURIComponent(csv)))); return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
   toast('Ficheiro exportado (abre no Excel).', 'ok');
 }
 $('#fRefresh').onclick = carregar;
 $('#fCsv').onclick = exportarCSV;
-$('#fPrint').onclick = () => print();
+$('#fPrint').onclick = () => (window.AndroidApp?.printPage ? window.AndroidApp.printPage('Circuitos Lab - painel do formador') : print());
 $('#fSair').onclick = async () => { try { await api('sair'); } catch { /* já saiu */ } sair(); };
 $('#fPin').onclick = () => modal(`<h2>Mudar PIN</h2><input type="password" id="p0" inputmode="numeric" maxlength="8" placeholder="PIN atual"><input type="password" id="p1" inputmode="numeric" maxlength="8" placeholder="Novo PIN (4–8 algarismos)"><input type="password" id="p2" inputmode="numeric" maxlength="8" placeholder="Repita o novo PIN">
   <div class="row"><button class="btn gold" id="pOk">Guardar</button><button class="btn ghost" id="pNo">Cancelar</button></div>`, () => {

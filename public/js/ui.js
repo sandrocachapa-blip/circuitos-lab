@@ -10,7 +10,7 @@ import { medirResistencia, fmtOhm } from './instruments.js';
 import { CORES, valorDasFaixas, faixasDoValor, fmtValor, resistorSVG } from './colorcode.js';
 import { Schematic, pinoutSVG } from './schematic.js';
 import { ajuda } from './diagnostico.js';
-import { api, store, setSessao } from './api.js';
+import { api, store, setSessao, API_BASE } from './api.js';
 import { PACOTES, passosDaLicao, verificarPasso, material, pacoteDaLicao } from './packages.js';
 
 const $ = s => document.querySelector(s);
@@ -678,7 +678,7 @@ function quiz(P) {
 
 // ------------------------------------------------------------------ guia para imprimir
 function printGuide(P) {
-  const w = window.open('', '_blank'); if (!w) { toast('Permita janelas pop-up para imprimir o guia.', 'erro'); return; }
+  const w = window.AndroidApp?.printHtml ? null : window.open('', '_blank'); if (!w && !window.AndroidApp?.printHtml) { toast('Permita janelas pop-up para imprimir o guia.', 'erro'); return; }
   const lic = P.licoes.map(id => LESSONS.find(l => l.id === id));
   const html = `<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><title>${esc(P.titulo)} — Circuitos Lab</title>
   <style>body{font-family:Arial,sans-serif;color:#1a1a1a;max-width:800px;margin:24px auto;padding:0 18px;line-height:1.45}h1{margin:0;font-size:26px}h2{border-bottom:3px solid #d9ad55;padding-bottom:4px;margin-top:34px;page-break-before:always}h2.first{page-break-before:auto}
@@ -698,6 +698,7 @@ function printGuide(P) {
   <h2>Questionário</h2>${P.quiz.map((q, k) => `<div class="q"><b>${k + 1}. ${esc(q.q)}</b><ol type="a">${q.o.map(o => `<li>${esc(o)}</li>`).join('')}</ol></div>`).join('')}
   <h2>Soluções do questionário (formador)</h2><ol>${P.quiz.map(q => `<li><b>${esc(q.o[q.c])}</b> — ${esc(q.e)}</li>`).join('')}</ol>
   </body></html>`;
+  if (window.AndroidApp?.printHtml) { window.AndroidApp.printHtml(`${P.titulo} — Circuitos Lab`, html.replace(/<button[^>]*>.*?<\/button>/g, '')); return; }
   w.document.open(); w.document.write(html); w.document.close();
 }
 
@@ -738,7 +739,14 @@ $('#schZoomIn').onclick = () => sch.zoom(1 / 1.25);
 $('#schZoomOut').onclick = () => sch.zoom(1.25);
 $('#schRot').onclick = () => { if (st.selected) sch.rotate(st.selected); else toast('Selecione primeiro um símbolo.'); };
 $('#schV').onclick = e => { sch.showV = !sch.showV; e.currentTarget.classList.toggle('on', sch.showV); sch.render(); };
-function download(name, url) { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+function download(name, url) {
+  if (window.AndroidApp?.saveFile) { // app Android: o WebView não descarrega ficheiros sozinho
+    fetch(url).then(r => r.blob()).then(b => new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok([b.type, String(fr.result).split(',')[1]]); fr.readAsDataURL(b); }))
+      .then(([mime, b64]) => window.AndroidApp.saveFile(name, mime || 'application/octet-stream', b64)).catch(() => toast('Não foi possível guardar o ficheiro.', 'erro'));
+    return;
+  }
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
 const baseName = () => (st.circuito.nome || 'circuito').replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'circuito';
 $('#schSvg').onclick = () => download(`${baseName()} - esquema.svg`, URL.createObjectURL(new Blob([sch.exportSVG()], { type: 'image/svg+xml' })));
 $('#schPng').onclick = () => {
@@ -819,7 +827,7 @@ function contaModal() {
     <input type="text" id="cTurma" placeholder="Mudar de turma" value="${esc(st.aluno.turma || '')}" maxlength="40" style="text-transform:uppercase">
     <div class="row"><button class="btn ghost" id="cTurmaOk">Guardar turma</button><button class="btn ghost" id="cSair">⏻ Sair</button><button class="btn gold" id="cFechar">Fechar</button></div>`, () => {
     $('#cFechar').onclick = closeModal;
-    $('#cTurmaOk').onclick = async () => { const r = await fetch('/api/alunos', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${st.aluno.token}` }, body: JSON.stringify({ acao: 'turma', turma: $('#cTurma').value }) }).then(x => x.json()).catch(() => null);
+    $('#cTurmaOk').onclick = async () => { const r = await fetch(`${API_BASE}/api/alunos`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${st.aluno.token}` }, body: JSON.stringify({ acao: 'turma', turma: $('#cTurma').value }) }).then(x => x.json()).catch(() => null);
       if (r?.id) { st.aluno = { ...st.aluno, turma: r.turma }; store.set('cl_aluno', st.aluno); mostrarAluno(); toast('Turma atualizada.', 'ok'); closeModal(); } else toast('Não foi possível mudar a turma.', 'erro'); };
     $('#cSair').onclick = async () => { await api.sair(); store.set('cl_aluno', null); setSessao(null); st.aluno = null; st.done = new Set(); renderLessons(); mostrarAluno(); loginModal(); };
   });

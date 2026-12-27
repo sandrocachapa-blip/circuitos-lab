@@ -1,4 +1,4 @@
-import { sql, send, readBody, hash, confere, novoToken, tokenDe, alunoDoToken } from './_db.js';
+import { sql, send, readBody, hash, confere, novoToken, tokenDe, alunoDoToken, cors } from './_db.js';
 
 const limpaNome = n => String(n || '').trim().replace(/\s+/g, ' ').slice(0, 60);
 const limpaTurma = t => String(t || '').trim().replace(/\s+/g, ' ').toUpperCase().slice(0, 40) || null;
@@ -20,6 +20,7 @@ async function bloqueado(key) {
 // POST {acao:'registar', nome, turma, password} | {acao:'entrar', nome, password} | {acao:'definirPassword', nome, password}
 //      | {acao:'eu'} (valida a sessão) | {acao:'turma', turma} | {acao:'sair'}
 export default async function handler(req, res) {
+  if (cors(req, res)) return;
   try {
     if (req.method !== 'POST') return send(res, 405, { erro: 'Método não permitido' });
     const b = await readBody(req); const acao = b.acao || 'entrar';

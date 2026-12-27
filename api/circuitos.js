@@ -1,8 +1,9 @@
-import { sql, send, readBody, isId, alunoDoToken, eFormador } from './_db.js';
+import { sql, send, readBody, isId, alunoDoToken, eFormador, cors } from './_db.js';
 
 // Requer sessão de aluno (os seus circuitos) — o formador pode abrir qualquer circuito por id.
 // GET -> lista | GET ?id= -> circuito | POST {id?, nome, dados} | DELETE ?id=
 export default async function handler(req, res) {
+  if (cors(req, res)) return;
   try {
     const q = req.query || {};
     const aluno = await alunoDoToken(req);

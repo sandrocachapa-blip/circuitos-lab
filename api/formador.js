@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { sql, send, readBody, isId, hash, confere } from './_db.js';
+import { sql, send, readBody, isId, hash, confere, cors } from './_db.js';
 const pinValido = p => /^\d{4,8}$/.test(String(p || ''));
 
 async function novaSessao() {
@@ -19,6 +19,7 @@ async function bloqueado() {
 }
 
 export default async function handler(req, res) {
+  if (cors(req, res)) return;
   try {
     const b = req.method === 'POST' ? await readBody(req) : {};
     const acao = b.acao || req.query?.acao;

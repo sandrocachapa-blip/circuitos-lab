@@ -5,13 +5,15 @@ const LS = {
 };
 export const store = LS;
 
+// Na app Android (páginas servidas dentro da app) a API está no servidor público.
+export const API_BASE = /appassets\.androidplatform\.net$/.test(location.hostname) ? 'https://circuitos-lab-chi.vercel.app' : '';
 let token = null, onExpira = null;
 export function setSessao(t, cb) { token = t; if (cb) onExpira = cb; }
 
 /** Pedido à API. Devolve {ok, status, data}. status 0 = sem rede. */
 async function call(path, { method = 'GET', body, auth = token } = {}) {
   try {
-    const r = await fetch(`/api/${path}`, { method, headers: { 'content-type': 'application/json', ...(auth ? { authorization: `Bearer ${auth}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const r = await fetch(`${API_BASE}/api/${path}`, { method, headers: { 'content-type': 'application/json', ...(auth ? { authorization: `Bearer ${auth}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const data = await r.json().catch(() => ({}));
     if (r.status === 401 && auth && auth === token && path !== 'alunos') onExpira?.();
     return { ok: r.ok, status: r.status, data };

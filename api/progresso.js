@@ -1,7 +1,8 @@
-import { sql, send, readBody, alunoDoToken } from './_db.js';
+import { sql, send, readBody, alunoDoToken, cors } from './_db.js';
 
 // Requer sessão de aluno. GET -> [{licao, nota, concluida_em}] | POST {licao, ok?, nota?, tentativa?}
 export default async function handler(req, res) {
+  if (cors(req, res)) return;
   try {
     const aluno = await alunoDoToken(req);
     if (!aluno) return send(res, 401, { erro: 'Sessão expirada. Entre de novo.' });

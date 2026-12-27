@@ -3,6 +3,20 @@ import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 export const sql = neon(process.env.DATABASE_URL);
 
+// A app Android (WebView) carrega as páginas da origem https://appassets.androidplatform.net e chama esta API.
+const ORIGENS = new Set(['https://appassets.androidplatform.net']);
+/** CORS para a app Android. Devolve true se o pedido era só a verificação prévia (OPTIONS). */
+export function cors(req, res) {
+  const o = req.headers.origin;
+  if (o && ORIGENS.has(o)) {
+    res.setHeader('access-control-allow-origin', o); res.setHeader('vary', 'Origin');
+    res.setHeader('access-control-allow-headers', 'content-type, authorization');
+    res.setHeader('access-control-allow-methods', 'GET, POST, DELETE, OPTIONS'); res.setHeader('access-control-max-age', '86400');
+  }
+  if (req.method === 'OPTIONS') { res.status(204).end(); return true; }
+  return false;
+}
+
 export function send(res, status, body) {
   res.status(status).setHeader('content-type', 'application/json; charset=utf-8');
   res.setHeader('cache-control', 'no-store');
